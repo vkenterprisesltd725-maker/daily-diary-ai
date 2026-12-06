@@ -237,7 +237,7 @@ private fun DiaryPagesView(vm: JournalViewModel) {
                         color = lineColor,
                         start = Offset(12.dp.toPx(), y),
                         end = Offset(size.width - 12.dp.toPx(), y),
-                        strokeWidth = 1.dp
+                        strokeWidth = 1.dp.toPx()
                     )
                     y += step
                 }
