@@ -1,0 +1,16 @@
+node_modules/
+dist/
+apps/api/dist/
+.next/
+.env
+.env.*
+!.env.example
+*.log
+apps/android/.gradle/
+apps/android/build/
+apps/android/*/build/
+*.litertlm
+*.jks
+*.keystore
+*.apk
+releases/

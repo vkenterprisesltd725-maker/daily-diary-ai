@@ -1,0 +1,449 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AdminApi,
+  type AdminUser,
+  type AuditItem,
+  type AuthAnalytics,
+  type BootstrapFlags,
+  type BugReportItem,
+  type OtpLogItem,
+  type OverviewResponse,
+  type ReviewItem
+} from '@/lib/api';
+
+type Section = 'overview' | 'users' | 'otp' | 'feedback' | 'flags' | 'audit';
+
+export default function AdminDashboardPage() {
+  const [token, setToken] = useState('');
+  const [adminEmail, setAdminEmail] = useState('vkenterprisesltd725@gmail.com');
+  const [adminKey, setAdminKey] = useState('');
+  const [tokenInput, setTokenInput] = useState('');
+  const [section, setSection] = useState<Section>('overview');
+  const [overview, setOverview] = useState<OverviewResponse | null>(null);
+  const [analytics, setAnalytics] = useState<AuthAnalytics | null>(null);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [userQuery, setUserQuery] = useState('');
+  const [otpLogs, setOtpLogs] = useState<OtpLogItem[]>([]);
+  const [bugs, setBugs] = useState<BugReportItem[]>([]);
+  const [reviews, setReviews] = useState<ReviewItem[]>([]);
+  const [audits, setAudits] = useState<AuditItem[]>([]);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const loadAll = useCallback(async (activeToken: string) => {
+    setError('');
+    try {
+      const [ov, an, us, otps, fb, au] = await Promise.all([
+        AdminApi.getOverview(activeToken),
+        AdminApi.getAuthAnalytics(activeToken),
+        AdminApi.getUsers(activeToken, userQuery),
+        AdminApi.getOtpLogs(activeToken),
+        AdminApi.getFeedback(activeToken),
+        AdminApi.getAudits(activeToken)
+      ]);
+      setOverview(ov);
+      setAnalytics(an);
+      setUsers(us);
+      setOtpLogs(otps);
+      setBugs(fb.bugReports);
+      setReviews(fb.reviews);
+      setAudits(au);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to fetch admin data');
+    }
+  }, [userQuery]);
+
+  useEffect(() => {
+    const saved = typeof window !== 'undefined' ? window.sessionStorage.getItem('dd_admin_jwt') : null;
+    if (saved) {
+      setToken(saved);
+      void loadAll(saved);
+    }
+  }, [loadAll]);
+
+  async function handleDevSignIn() {
+    setError('');
+    try {
+      const res = await AdminApi.mintDevToken();
+      window.sessionStorage.setItem('dd_admin_jwt', res.adminToken);
+      setToken(res.adminToken);
+      await loadAll(res.adminToken);
+      setNotice(`Signed in as ${res.email}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to reach local dev API');
+    }
+  }
+
+  async function handleKeySignIn(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    try {
+      const res = await AdminApi.signInWithKey(adminEmail.trim(), adminKey.trim());
+      window.sessionStorage.setItem('dd_admin_jwt', res.adminToken);
+      setToken(res.adminToken);
+      await loadAll(res.adminToken);
+      setNotice(`Signed in as ${res.email} (${res.role})`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Admin sign-in failed');
+    }
+  }
+
+  function handleTokenSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!tokenInput.trim()) return;
+    window.sessionStorage.setItem('dd_admin_jwt', tokenInput.trim());
+    setToken(tokenInput.trim());
+    void loadAll(tokenInput.trim());
+  }
+
+  async function toggleFlag(key: keyof BootstrapFlags, val: boolean | number) {
+    try {
+      await AdminApi.updateFlags(token, { [key]: val });
+      setNotice(`Updated flag ${key}`);
+      await loadAll(token);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to update flag');
+    }
+  }
+
+  if (!token) {
+    return (
+      <main className="min-h-screen flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-2xl border border-[#CFC5B9] bg-white p-6 shadow-sm space-y-4">
+          <div className="space-y-1">
+            <h1 className="text-xl font-bold text-[#453722]">Daily Diary AI — Admin Panel</h1>
+            <p className="text-xs text-[#6A5D45]">
+              Zero-Knowledge OCI Governance Console (JWT + TOTP MFA required)
+            </p>
+          </div>
+          {error && <div className="rounded-lg bg-[#FFDAD6] p-3 text-xs text-[#93000A]">{error}</div>}
+          <form onSubmit={(e) => void handleKeySignIn(e)} className="space-y-2.5">
+            <input
+              type="email"
+              placeholder="Admin Email"
+              value={adminEmail}
+              onChange={(e) => setAdminEmail(e.target.value)}
+              className="w-full rounded-xl border border-[#CFC5B9] px-3 py-2 text-xs"
+            />
+            <input
+              type="password"
+              placeholder="Admin Access Key"
+              value={adminKey}
+              onChange={(e) => setAdminKey(e.target.value)}
+              className="w-full rounded-xl border border-[#CFC5B9] px-3 py-2 text-xs"
+            />
+            <button type="submit" className="w-full rounded-xl bg-[#453722] py-2.5 text-xs font-semibold text-white">
+              Sign In With Admin Key
+            </button>
+          </form>
+          <form onSubmit={handleTokenSubmit} className="space-y-2 border-t border-[#EAE4DB] pt-3">
+            <input
+              type="password"
+              placeholder="Or paste Admin MFA JWT..."
+              value={tokenInput}
+              onChange={(e) => setTokenInput(e.target.value)}
+              className="w-full rounded-xl border border-[#CFC5B9] px-3 py-2 text-xs"
+            />
+            <button type="submit" className="w-full rounded-xl border border-[#CFC5B9] py-2 text-xs font-semibold text-[#453722]">
+              Sign In With JWT
+            </button>
+          </form>
+          <div className="border-t border-[#EAE4DB] pt-3">
+            <button
+              type="button"
+              onClick={() => void handleDevSignIn()}
+              className="w-full rounded-xl border border-[#CFC5B9] bg-[#F9F2EF] py-2 text-xs font-semibold text-[#453722]"
+            >
+              Dev Mode: Auto-Connect Local Seeded API
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  const tabs: Array<{ id: Section; label: string }> = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'users', label: 'Users & Devices' },
+    { id: 'otp', label: 'Mail OTP Logs' },
+    { id: 'feedback', label: 'Bugs & Reviews' },
+    { id: 'flags', label: 'Feature Flags' },
+    { id: 'audit', label: 'Audit Trail' }
+  ];
+
+  return (
+    <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-4">
+      <header className="rounded-2xl border border-[#CFC5B9] bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-base font-bold text-[#453722]">Daily Diary AI — Admin Console</h1>
+          <p className="text-xs text-[#6A5D45]">OCI Always-Free API • Offline Bundled Gemma Mode • Zero-Knowledge Privacy</p>
+        </div>
+        <div className="flex items-center gap-2 text-xs">
+          <button
+            onClick={() => void loadAll(token)}
+            className="rounded-lg border border-[#CFC5B9] px-3 py-1.5 font-medium hover:bg-[#F9F2EF]"
+          >
+            Refresh
+          </button>
+          <button
+            onClick={() => {
+              window.sessionStorage.removeItem('dd_admin_jwt');
+              setToken('');
+            }}
+            className="rounded-lg bg-[#453722] px-3 py-1.5 font-semibold text-white"
+          >
+            Sign Out
+          </button>
+        </div>
+      </header>
+
+      {error && <div className="rounded-xl bg-[#FFDAD6] px-4 py-2.5 text-xs text-[#93000A]">{error}</div>}
+      {notice && <div className="rounded-xl bg-[#F0DDBF] px-4 py-2.5 text-xs text-[#453722] font-medium">{notice}</div>}
+
+      <nav className="flex gap-1.5 overflow-x-auto rounded-xl border border-[#CFC5B9] bg-white p-1.5 text-xs">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setSection(t.id)}
+            className={`rounded-lg px-3 py-2 font-medium whitespace-nowrap ${
+              section === t.id ? 'bg-[#453722] text-white' : 'text-[#6A5D45] hover:bg-[#F9F2EF]'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
+      {section === 'overview' && overview && (
+        <div className="space-y-4">
+          <section className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="rounded-xl border border-[#CFC5B9] bg-white p-4">
+              <div className="text-xs text-[#6A5D45]">Total Users</div>
+              <div className="text-2xl font-bold text-[#453722]">{overview.totalUsers}</div>
+              <div className="text-xs text-[#2E7D5B]">{overview.activeUsers} active</div>
+            </div>
+            <div className="rounded-xl border border-[#CFC5B9] bg-white p-4">
+              <div className="text-xs text-[#6A5D45]">Mail OTPs</div>
+              <div className="text-2xl font-bold text-[#453722]">{overview.otpTotal}</div>
+              <div className="text-xs text-[#6A5D45]">{overview.otpVerified} verified</div>
+            </div>
+            <div className="rounded-xl border border-[#CFC5B9] bg-white p-4">
+              <div className="text-xs text-[#6A5D45]">Open Bug Reports</div>
+              <div className="text-2xl font-bold text-[#453722]">{overview.openBugs}</div>
+              <div className="text-xs text-[#6A5D45]">From App Settings</div>
+            </div>
+            <div className="rounded-xl border border-[#CFC5B9] bg-white p-4">
+              <div className="text-xs text-[#6A5D45]">User Reviews</div>
+              <div className="text-2xl font-bold text-[#453722]">{overview.totalReviews}</div>
+              <div className="text-xs text-[#6A5D45]">AI: Offline Gemma 3 1B</div>
+            </div>
+          </section>
+
+          {analytics && (
+            <section className="rounded-2xl border border-[#CFC5B9] bg-white p-4 space-y-3">
+              <h2 className="text-sm font-semibold text-[#453722]">Auth Analytics (Live PostgreSQL + Redis Telemetry)</h2>
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
+                <div className="rounded-xl bg-[#F9F2EF] p-3">
+                  <div className="text-[#6A5D45]">OTP Success Rate</div>
+                  <div className="text-lg font-bold text-[#2E7D5B]">{analytics.otpSuccessRatePct}%</div>
+                </div>
+                <div className="rounded-xl bg-[#F9F2EF] p-3">
+                  <div className="text-[#6A5D45]">Active Sessions</div>
+                  <div className="text-lg font-bold text-[#453722]">{analytics.activeSessions}</div>
+                </div>
+                <div className="rounded-xl bg-[#F9F2EF] p-3">
+                  <div className="text-[#6A5D45]">Google Linked</div>
+                  <div className="text-lg font-bold text-[#453722]">{analytics.googleLinkedUsers}</div>
+                </div>
+                <div className="rounded-xl bg-[#F9F2EF] p-3">
+                  <div className="text-[#6A5D45]">Mail-Only Users</div>
+                  <div className="text-lg font-bold text-[#453722]">{analytics.mailOnlyUsers}</div>
+                </div>
+                <div className="rounded-xl bg-[#F9F2EF] p-3">
+                  <div className="text-[#6A5D45]">Rate-Limited Blocks</div>
+                  <div className="text-lg font-bold text-[#BA1A1A]">{analytics.otpRateLimited}</div>
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {section === 'users' && (
+        <section className="rounded-2xl border border-[#CFC5B9] bg-white p-4 space-y-3">
+          <div className="rounded-xl bg-[#F9F2EF] p-3 text-xs text-[#4C463D]">
+            Zero-Knowledge Enforcement: Diary prose, photos, locations, people, and birthdays are encrypted on-device and synced to each user&apos;s own Google Drive.
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              placeholder="Search user email or name..."
+              value={userQuery}
+              onChange={(e) => setUserQuery(e.target.value)}
+              className="w-72 rounded-lg border border-[#CFC5B9] px-3 py-1.5 text-xs"
+            />
+            <button onClick={() => void loadAll(token)} className="rounded-lg bg-[#453722] px-3 py-1.5 text-xs font-semibold text-white">
+              Search
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#EAE4DB] text-[#6A5D45]">
+                <tr>
+                  <th className="py-2">Email</th>
+                  <th className="py-2">Role</th>
+                  <th className="py-2">Tier</th>
+                  <th className="py-2">Devices</th>
+                  <th className="py-2">Status</th>
+                  <th className="py-2 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((u) => (
+                  <tr key={u.id} className="border-b last:border-0 border-[#F3EDE9]">
+                    <td className="py-2.5 font-medium">{u.email}</td>
+                    <td className="py-2.5">{u.role}</td>
+                    <td className="py-2.5">{u.planTier}</td>
+                    <td className="py-2.5">{u.activeDevices}</td>
+                    <td className="py-2.5 font-semibold">{u.status}</td>
+                    <td className="py-2.5 text-right space-x-1.5">
+                      <button
+                        onClick={async () => {
+                          await AdminApi.patchUser(token, u.id, { status: u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE' });
+                          await loadAll(token);
+                        }}
+                        className="rounded border border-[#CFC5B9] px-2 py-1"
+                      >
+                        {u.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
+                      </button>
+                      <button
+                        onClick={async () => {
+                          await AdminApi.revokeSessions(token, u.id);
+                          await loadAll(token);
+                        }}
+                        className="rounded bg-[#453722] px-2 py-1 text-white"
+                      >
+                        Revoke Sessions
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {section === 'otp' && (
+        <section className="rounded-2xl border border-[#CFC5B9] bg-white p-4 overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[#EAE4DB] text-[#6A5D45]">
+              <tr>
+                <th className="py-2">Recipient</th>
+                <th className="py-2">Status</th>
+                <th className="py-2">IP Hash</th>
+                <th className="py-2">Attempts</th>
+                <th className="py-2">Created</th>
+              </tr>
+            </thead>
+            <tbody>
+              {otpLogs.map((l) => (
+                <tr key={l.id} className="border-b last:border-0 border-[#F3EDE9]">
+                  <td className="py-2">{l.email}</td>
+                  <td className="py-2 font-semibold">{l.deliveryStatus}</td>
+                  <td className="py-2 font-mono">{l.ipHash}</td>
+                  <td className="py-2">{l.attempts}</td>
+                  <td className="py-2 text-[#6A5D45]">{new Date(l.createdAt).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {section === 'feedback' && (
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="rounded-2xl border border-[#CFC5B9] bg-white p-4 space-y-2.5 text-xs">
+            <h2 className="text-sm font-semibold text-[#453722]">Bug Reports</h2>
+            {bugs.map((b) => (
+              <div key={b.id} className="rounded-xl border border-[#EAE4DB] p-3 space-y-1.5">
+                <div className="flex justify-between font-semibold">
+                  <span>{b.category} ({b.severity})</span>
+                  <span>{b.status}</span>
+                </div>
+                <p>{b.description}</p>
+                <div className="flex gap-1.5">
+                  <button
+                    onClick={async () => {
+                      await AdminApi.patchBugStatus(token, b.id, b.status === 'RESOLVED' ? 'OPEN' : 'RESOLVED');
+                      await loadAll(token);
+                    }}
+                    className="rounded border border-[#CFC5B9] px-2.5 py-1 font-medium"
+                  >
+                    {b.status === 'RESOLVED' ? 'Reopen' : 'Mark Resolved'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="rounded-2xl border border-[#CFC5B9] bg-white p-4 space-y-2.5 text-xs">
+            <h2 className="text-sm font-semibold text-[#453722]">Reviews & Suggestions</h2>
+            {reviews.map((r) => (
+              <div key={r.id} className="rounded-xl border border-[#EAE4DB] p-3 space-y-1">
+                <div className="flex justify-between font-semibold">
+                  <span>{r.feedbackType}</span>
+                  <span>{r.stars} / 5 Stars</span>
+                </div>
+                <p>&ldquo;{r.message}&rdquo;</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {section === 'flags' && overview && (
+        <section className="rounded-2xl border border-[#CFC5B9] bg-white p-4 space-y-3 text-xs">
+          <h2 className="text-sm font-semibold text-[#453722]">Remote Feature Flags</h2>
+          {(['enable_ai_offline_gemma', 'enable_gdrive_sync', 'enable_whatsapp_wish', 'enable_mail_otp', 'maintenance_mode'] as const).map((k) => (
+            <label key={k} className="flex items-center justify-between rounded-xl border border-[#EAE4DB] p-3 cursor-pointer">
+              <span className="font-mono font-medium">{k}</span>
+              <input
+                type="checkbox"
+                checked={overview.flags[k]}
+                onChange={(e) => void toggleFlag(k, e.target.checked)}
+                className="h-4 w-4 accent-[#453722]"
+              />
+            </label>
+          ))}
+        </section>
+      )}
+
+      {section === 'audit' && (
+        <section className="rounded-2xl border border-[#CFC5B9] bg-white p-4 overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[#EAE4DB] text-[#6A5D45]">
+              <tr>
+                <th className="py-2">Time</th>
+                <th className="py-2">Action</th>
+                <th className="py-2">Target</th>
+                <th className="py-2">Diff</th>
+              </tr>
+            </thead>
+            <tbody>
+              {audits.map((a) => (
+                <tr key={a.id} className="border-b last:border-0 border-[#F3EDE9]">
+                  <td className="py-2 font-mono">{new Date(a.createdAt).toLocaleString()}</td>
+                  <td className="py-2 font-mono font-semibold">{a.action}</td>
+                  <td className="py-2">{a.targetType}:{a.targetId}</td>
+                  <td className="py-2 font-mono text-[#6A5D45]">{JSON.stringify(a.diffJson)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </div>
+  );
+}

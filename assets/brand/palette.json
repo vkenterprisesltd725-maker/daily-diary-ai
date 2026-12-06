@@ -1,0 +1,67 @@
+{
+  "brand": "Daily Diary AI — Cozy Paper Journal",
+  "themes": {
+    "liquid_glass_light": {
+      "background": "#FEF8F4",
+      "surface": "#FEF8F4",
+      "surface_bright": "#FEF8F4",
+      "surface_container_lowest": "#FFFFFF",
+      "surface_container_low": "#F9F2EF",
+      "surface_container": "#F3EDE9",
+      "surface_container_high": "#EDE7E3",
+      "surface_container_highest": "#E7E1DE",
+      "surface_dim": "#DFD9D5",
+      "primary": "#453722",
+      "on_primary": "#FFFFFF",
+      "primary_container": "#5D4E37",
+      "on_primary_container": "#D5C0A3",
+      "primary_fixed": "#F6DFC1",
+      "primary_fixed_dim": "#D9C3A6",
+      "secondary": "#6A5D45",
+      "secondary_container": "#F0DDBF",
+      "secondary_fixed": "#F3E0C2",
+      "tertiary": "#333948",
+      "tertiary_container": "#4A5060",
+      "tertiary_fixed": "#DDE2F6",
+      "on_surface": "#1D1B19",
+      "on_surface_variant": "#4C463D",
+      "outline": "#7E766C",
+      "outline_variant": "#CFC5B9",
+      "error": "#BA1A1A",
+      "error_container": "#FFDAD6",
+      "success": "#2E7D5B",
+      "warning": "#C77D1A",
+      "whatsapp": "#25D366"
+    },
+    "cozy_classic_paper": {
+      "background": "#FFF8F3",
+      "surface_container_low": "#FFF2E0",
+      "surface_container": "#FCECD6",
+      "surface_container_high": "#F6E6D0",
+      "surface_container_highest": "#F0E0CB",
+      "primary": "#453722",
+      "on_surface": "#221A0D"
+    },
+    "midnight_ink_dark": {
+      "background": "#181614",
+      "surface_glass": "rgba(50, 48, 46, 0.55)",
+      "primary": "#D9C3A6",
+      "on_primary": "#251A07",
+      "secondary": "#D6C4A7",
+      "tertiary": "#C0C6D9",
+      "on_surface": "#F6F0EC",
+      "on_surface_variant": "#C5BCB2",
+      "outline": "#8C8378",
+      "ruled_line": "#2E2A26"
+    },
+    "sunny_citrus": {
+      "background": "#FFF8F0",
+      "surface": "#FFFFFF",
+      "primary": "#FF6B35",
+      "accent": "#06D6A0",
+      "on_surface": "#2D2A26",
+      "on_surface_variant": "#5A5652",
+      "border": "#EAE4DB"
+    }
+  }
+}

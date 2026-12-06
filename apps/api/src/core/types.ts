@@ -1,0 +1,170 @@
+export type UserRole = 'USER' | 'ANALYST' | 'SUPPORT' | 'SUPER_ADMIN';
+export type PlanTier = 'FREE' | 'PRO';
+export type AccountStatus = 'ACTIVE' | 'SUSPENDED';
+export type OtpDeliveryStatus = 'QUEUED' | 'SENT' | 'VERIFIED' | 'EXPIRED' | 'RATE_LIMITED' | 'FAILED';
+export type BugSeverity = 'LOW' | 'MEDIUM' | 'CRITICAL';
+export type BugStatus = 'OPEN' | 'TRIAGED' | 'RESOLVED';
+export type FeedbackType = 'REVIEW' | 'SUGGESTION';
+
+export interface UserRecord {
+  id: string;
+  email: string;
+  emailVerified: boolean;
+  googleSub: string | null;
+  displayName: string;
+  role: UserRole;
+  planTier: PlanTier;
+  status: AccountStatus;
+  mfaVerified: boolean;
+  createdAt: Date;
+  lastActiveAt: Date;
+}
+
+export interface SessionRecord {
+  id: string;
+  userId: string;
+  deviceId: string;
+  deviceName: string;
+  refreshTokenHash: string;
+  lastIp: string;
+  expiresAt: Date;
+  revokedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface VaultHeaderRecord {
+  userId: string;
+  wrappedDek: string;
+  kdfSalt: string;
+  kdfAlgorithm: string;
+  keyVersion: number;
+  updatedAt: Date;
+}
+
+export interface OtpLogRecord {
+  id: string;
+  email: string;
+  ipHash: string;
+  purpose: string;
+  deliveryStatus: OtpDeliveryStatus;
+  providerMsgId: string | null;
+  attempts: number;
+  verifiedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface BugReportRecord {
+  id: string;
+  userId: string;
+  category: string;
+  severity: BugSeverity;
+  description: string;
+  appVersion: string | null;
+  deviceMetaJson: Record<string, unknown> | null;
+  status: BugStatus;
+  createdAt: Date;
+}
+
+export interface UserReviewRecord {
+  id: string;
+  userId: string;
+  stars: number;
+  feedbackType: FeedbackType;
+  message: string;
+  createdAt: Date;
+}
+
+export interface AdminAuditRecord {
+  id: string;
+  adminId: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  diffJson: Record<string, unknown>;
+  ipAddress: string;
+  createdAt: Date;
+}
+
+export interface BootstrapFlags {
+  enable_ai_offline_gemma: boolean;
+  enable_gdrive_sync: boolean;
+  enable_whatsapp_wish: boolean;
+  enable_mail_otp: boolean;
+  maintenance_mode: boolean;
+  min_android_version_code: number;
+}
+
+export interface OtpEntry {
+  hmac: string;
+  attempts: number;
+  logId: string;
+  expiresAtMs: number;
+}
+
+export interface MigrationTokenEntry {
+  userId: string;
+  ecdhPublicKey: string;
+  expiresAtMs: number;
+}
+
+export interface AppStore {
+  ping(): Promise<boolean>;
+  findUserById(id: string): Promise<UserRecord | null>;
+  findUserByEmail(email: string): Promise<UserRecord | null>;
+  findUserByGoogleSub(sub: string): Promise<UserRecord | null>;
+  upsertUserOnAuth(input: { email: string; googleSub?: string; displayName?: string }): Promise<UserRecord>;
+  updateUser(id: string, patch: Partial<Pick<UserRecord, 'status' | 'planTier' | 'displayName' | 'role' | 'mfaVerified' | 'lastActiveAt'>>): Promise<UserRecord>;
+  listUsers(query?: string): Promise<UserRecord[]>;
+  countActiveSessionsByUser(userId: string): Promise<number>;
+
+  createSession(input: Omit<SessionRecord, 'id' | 'createdAt' | 'revokedAt'>): Promise<SessionRecord>;
+  findSessionByTokenHash(hash: string): Promise<SessionRecord | null>;
+  revokeSession(id: string): Promise<void>;
+  revokeAllUserSessions(userId: string): Promise<number>;
+
+  getVaultHeader(userId: string): Promise<VaultHeaderRecord | null>;
+  upsertVaultHeader(userId: string, data: Omit<VaultHeaderRecord, 'userId' | 'updatedAt'>): Promise<VaultHeaderRecord>;
+
+  createOtpLog(input: Omit<OtpLogRecord, 'id' | 'createdAt' | 'verifiedAt'>): Promise<OtpLogRecord>;
+  updateOtpLog(id: string, patch: Partial<Pick<OtpLogRecord, 'deliveryStatus' | 'providerMsgId' | 'attempts' | 'verifiedAt'>>): Promise<void>;
+  listOtpLogs(status?: OtpDeliveryStatus): Promise<OtpLogRecord[]>;
+
+  createBugReport(input: Omit<BugReportRecord, 'id' | 'createdAt' | 'status'>): Promise<BugReportRecord>;
+  listBugReports(): Promise<BugReportRecord[]>;
+  updateBugStatus(id: string, status: BugStatus): Promise<BugReportRecord | null>;
+
+  createReview(input: Omit<UserReviewRecord, 'id' | 'createdAt'>): Promise<UserReviewRecord>;
+  listReviews(): Promise<UserReviewRecord[]>;
+
+  getFlags(): Promise<BootstrapFlags>;
+  updateFlags(patch: Partial<BootstrapFlags>, updatedBy: string): Promise<BootstrapFlags>;
+
+  createAdminAudit(input: Omit<AdminAuditRecord, 'id' | 'createdAt'>): Promise<AdminAuditRecord>;
+  listAdminAudits(): Promise<AdminAuditRecord[]>;
+}
+
+export interface OtpCache {
+  ping(): Promise<boolean>;
+  incrementRateLimit(key: string, windowSeconds: number): Promise<number>;
+  setOtp(email: string, entry: OtpEntry, ttlSeconds: number): Promise<void>;
+  getOtp(email: string): Promise<OtpEntry | null>;
+  deleteOtp(email: string): Promise<void>;
+  setMigrationToken(token: string, entry: MigrationTokenEntry, ttlSeconds: number): Promise<void>;
+  consumeMigrationToken(token: string): Promise<MigrationTokenEntry | null>;
+}
+
+export interface EmailService {
+  sendOtp(email: string, code: string): Promise<{ messageId: string }>;
+}
+
+export interface GoogleTokenVerifier {
+  verifyIdToken(idToken: string): Promise<{ sub: string; email: string; emailVerified: boolean; name?: string }>;
+}
+
+export interface AccessTokenPayload {
+  sub: string;
+  email: string;
+  role: UserRole;
+  mfa: boolean;
+  sid: string;
+}

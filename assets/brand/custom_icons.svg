@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <!-- Bespoke Cozy Paper Journal Duotone Icon Set (24x24 viewBox, rounded tactile strokes) -->
+
+  <!-- Bottom Nav: Diary (Open Journal + Bookmark) -->
+  <symbol id="ic-diary" viewBox="0 0 24 24" fill="none">
+    <path d="M4 5.5C4 4.4 4.9 3.5 6 3.5H11.5C11.8 3.5 12 3.7 12 4V19.5C12 19.5 9.8 18.5 6 18.5C4.9 18.5 4 19.2 4 19.8V5.5Z" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+    <path d="M20 5.5C20 4.4 19.1 3.5 18 3.5H12.5C12.2 3.5 12 3.7 12 4V19.5C12 19.5 14.2 18.5 18 18.5C19.1 18.5 20 19.2 20 19.8V5.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+    <path d="M15.5 3.5V9.5L17 8.3L18.5 9.5V3.5" fill="#BA1A1A" fill-opacity="0.75"/>
+  </symbol>
+
+  <!-- Bottom Nav: Todos (Journal Checklist Card) -->
+  <symbol id="ic-todos" viewBox="0 0 24 24" fill="none">
+    <rect x="4" y="4" width="16" height="16" rx="4.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75"/>
+    <path d="M8.5 10L10.2 11.7L13.5 8.4" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M8.5 15.2H15.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Bottom Nav: Events (Calendar Leaf) -->
+  <symbol id="ic-events" viewBox="0 0 24 24" fill="none">
+    <rect x="3.5" y="5" width="17" height="15.5" rx="4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75"/>
+    <path d="M3.5 9.5H20.5" stroke="currentColor" stroke-width="1.6"/>
+    <path d="M8 3.2V6.5M16 3.2V6.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+    <circle cx="12" cy="14.8" r="2" fill="#BA1A1A" fill-opacity="0.8"/>
+  </symbol>
+
+  <!-- Bottom Nav: Profile (User Medallion) -->
+  <symbol id="ic-profile" viewBox="0 0 24 24" fill="none">
+    <circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75"/>
+    <circle cx="12" cy="9.5" r="2.8" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M7.2 17.6C8.3 15.6 10 14.7 12 14.7C14 14.7 15.7 15.6 16.8 17.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Topbar / Security: Lock Shield -->
+  <symbol id="ic-lock" viewBox="0 0 24 24" fill="none">
+    <path d="M12 3L19 6V11.5C19 16 16 19.6 12 21C8 19.6 5 16 5 11.5V6L12 3Z" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+    <rect x="9.2" y="11" width="5.6" height="4.6" rx="1.4" fill="currentColor"/>
+    <path d="M10.3 11V9.5C10.3 8.56 11.06 7.8 12 7.8C12.94 7.8 13.7 8.56 13.7 9.5V11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Search Magnifier -->
+  <symbol id="ic-search" viewBox="0 0 24 24" fill="none">
+    <circle cx="11" cy="11" r="6.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75"/>
+    <path d="M16 16L20 20" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- AI Sparkle Nib -->
+  <symbol id="ic-ai-sparkle" viewBox="0 0 24 24" fill="none">
+    <path d="M11 3C11.9 7.5 13.5 9.1 18 10C13.5 10.9 11.9 12.5 11 17C10.1 12.5 8.5 10.9 4 10C8.5 9.1 10.1 7.5 11 3Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M18.5 14.5C18.9 16.4 19.6 17.1 21.5 17.5C19.6 17.9 18.9 18.6 18.5 20.5C18.1 18.6 17.4 17.9 15.5 17.5C17.4 17.1 18.1 16.4 18.5 14.5Z" fill="currentColor"/>
+  </symbol>
+
+  <!-- Add Photo Polaroid -->
+  <symbol id="ic-photo" viewBox="0 0 24 24" fill="none">
+    <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.7"/>
+    <circle cx="9" cy="9.5" r="1.4" fill="currentColor"/>
+    <path d="M5.5 16.5L10 12.2L13.2 15L15.8 12.6L18.5 16.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Cloud Drive Sync -->
+  <symbol id="ic-cloud" viewBox="0 0 24 24" fill="none">
+    <path d="M7.5 18H17C19.2 18 20.8 16.4 20.8 14.3C20.8 12.4 19.4 10.9 17.5 10.6C16.9 7.7 14.4 5.8 11.5 5.8C8.3 5.8 5.7 8.3 5.6 11.4C4.1 11.9 3.2 13.3 3.2 14.9C3.2 16.7 4.7 18 7.5 18Z" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M12 10.5V15.2M12 10.5L10 12.4M12 10.5L14 12.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Settings Precision Gear -->
+  <symbol id="ic-settings" viewBox="0 0 24 24" fill="none">
+    <circle cx="12" cy="12" r="3.2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.75"/>
+    <path d="M12 3.5V5.6M12 18.4V20.5M4.6 7.8L6.4 8.8M17.6 15.2L19.4 16.2M4.6 16.2L6.4 15.2M17.6 8.8L19.4 7.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+    <circle cx="12" cy="12" r="6.8" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3.2 2.4"/>
+  </symbol>
+
+  <!-- Device Migration QR -->
+  <symbol id="ic-qr" viewBox="0 0 24 24" fill="none">
+    <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7"/>
+    <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.7"/>
+    <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M14 14H17V17H14V14ZM17.5 17.5H20V20H17.5V17.5ZM14 19.5H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Birthday Gift / Celebration -->
+  <symbol id="ic-birthday" viewBox="0 0 24 24" fill="none">
+    <rect x="4" y="11" width="16" height="9" rx="2.5" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M4 14.5H20M12 11V20" stroke="currentColor" stroke-width="1.6"/>
+    <path d="M12 7.5C10.5 7.5 9.5 6.4 9.5 5.2C9.5 4.2 10.3 3.5 11.2 3.5C12.2 3.5 12 7.5 12 7.5ZM12 7.5C13.5 7.5 14.5 6.4 14.5 5.2C14.5 4.2 13.7 3.5 12.8 3.5C11.8 3.5 12 7.5 12 7.5Z" stroke="#BA1A1A" stroke-width="1.6" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- WhatsApp Wish Bubble -->
+  <symbol id="ic-whatsapp" viewBox="0 0 24 24" fill="none">
+    <path d="M12 3.5C7.3 3.5 3.5 7.2 3.5 11.8C3.5 13.4 4 15 4.9 16.3L4 20L7.9 19.1C9.1 19.8 10.5 20.1 12 20.1C16.7 20.1 20.5 16.4 20.5 11.8C20.5 7.2 16.7 3.5 12 3.5Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+    <path d="M9.4 9.2C9.8 11.6 12.4 14.2 14.8 14.6L15.8 13.4C16 13.1 16.5 13.1 16.8 13.3L17.4 13.8C17.8 14.1 17.8 14.7 17.4 15.1C16.6 16 15.1 16.3 13.8 15.8C10.9 14.7 9.3 13.1 8.2 10.2C7.7 8.9 8 7.4 8.9 6.6C9.3 6.2 9.9 6.2 10.2 6.6L10.7 7.2C10.9 7.5 10.9 8 10.6 8.2L9.4 9.2Z" fill="currentColor"/>
+  </symbol>
+
+  <!-- Vault Key -->
+  <symbol id="ic-key" viewBox="0 0 24 24" fill="none">
+    <circle cx="8.5" cy="12" r="4" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.75"/>
+    <path d="M12.5 12H20.5M17.5 12V15M20 12V14.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Moon / Theme -->
+  <symbol id="ic-moon" viewBox="0 0 24 24" fill="none">
+    <path d="M18.8 14.8C17.8 15.2 16.7 15.4 15.5 15.4C11.4 15.4 8.1 12.1 8.1 8C8.1 6.8 8.4 5.7 8.8 4.7C5.8 5.8 3.8 8.7 3.8 12.1C3.8 16.5 7.4 20.1 11.8 20.1C15.2 20.1 18.1 18 18.8 14.8Z" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Edit Profile Pen -->
+  <symbol id="ic-edit" viewBox="0 0 24 24" fill="none">
+    <path d="M4.5 19.5L8.2 18.6L18.2 8.6C19 7.8 19 6.6 18.2 5.8C17.4 5 16.2 5 15.4 5.8L5.4 15.8L4.5 19.5Z" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+    <path d="M13.6 7.6L16.4 10.4" stroke="currentColor" stroke-width="1.7"/>
+  </symbol>
+
+  <!-- Custom Sound Speaker -->
+  <symbol id="ic-sound" viewBox="0 0 24 24" fill="none">
+    <path d="M5 9.5H8.8L13.5 5.5V18.5L8.8 14.5H5C4.4 14.5 4 14.1 4 13.5V10.5C4 9.9 4.4 9.5 5 9.5Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    <path d="M16.5 8.8C17.6 9.8 18.2 10.9 18.2 12C18.2 13.1 17.6 14.2 16.5 15.2M19 6.5C20.7 8 21.5 9.9 21.5 12C21.5 14.1 20.7 16 19 17.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Auto Keyboard -->
+  <symbol id="ic-keyboard" viewBox="0 0 24 24" fill="none">
+    <rect x="3" y="6" width="18" height="12" rx="3" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M6.5 10H8M10.5 10H12M14.5 10H16M7 14H17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- AI Companion Bot -->
+  <symbol id="ic-bot" viewBox="0 0 24 24" fill="none">
+    <rect x="4.5" y="7" width="15" height="11.5" rx="4" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.75"/>
+    <path d="M12 3.5V7M9 12.2H9.1M15 12.2H15.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <path d="M9.5 15.2C10.3 15.9 13.7 15.9 14.5 15.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="12" cy="3.2" r="1.3" fill="#BA1A1A"/>
+  </symbol>
+
+  <!-- AI Weekly Recap -->
+  <symbol id="ic-recap" viewBox="0 0 24 24" fill="none">
+    <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75"/>
+    <path d="M7 15.5L10.5 11.5L13.5 13.8L17 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="17" cy="9" r="1.4" fill="#BA1A1A"/>
+  </symbol>
+
+  <!-- People & Characters -->
+  <symbol id="ic-people" viewBox="0 0 24 24" fill="none">
+    <circle cx="9.5" cy="8.5" r="3" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M4.5 18.2C5.2 15.5 7.2 14.2 9.5 14.2C11.8 14.2 13.8 15.5 14.5 18.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    <circle cx="16.5" cy="9.5" r="2.2" stroke="currentColor" stroke-width="1.6"/>
+    <path d="M16 14.5C17.8 14.7 19.2 15.8 19.8 17.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Privacy Policy Document -->
+  <symbol id="ic-privacy" viewBox="0 0 24 24" fill="none">
+    <path d="M6 4H14.5L18.5 8V20H6V4Z" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+    <path d="M9.5 13H14.5M9.5 16H13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="12" cy="9.5" r="1.5" fill="#BA1A1A" fill-opacity="0.8"/>
+  </symbol>
+
+  <!-- Bug Report -->
+  <symbol id="ic-bug" viewBox="0 0 24 24" fill="none">
+    <rect x="8" y="8" width="8" height="10" rx="4" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M9.5 7.8C9.5 6.3 10.6 5.2 12 5.2C13.4 5.2 14.5 6.3 14.5 7.8M5 10.5H8M16 10.5H19M4.5 14.5H8M16 14.5H19M6 18.5L8.5 16.8M18 18.5L15.5 16.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Reviews & Suggestions Star -->
+  <symbol id="ic-star" viewBox="0 0 24 24" fill="none">
+    <path d="M12 4L14.4 9L19.8 9.7L15.8 13.5L16.8 18.9L12 16.3L7.2 18.9L8.2 13.5L4.2 9.7L9.6 9L12 4Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Text Formatting -->
+  <symbol id="ic-format" viewBox="0 0 24 24" fill="none">
+    <path d="M5 6.5H15M10 6.5V18.5M14.5 11.5H20M17.2 11.5V18.5" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
+  </symbol>
+</svg>

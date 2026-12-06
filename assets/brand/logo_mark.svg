@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="64 64 384 384" fill="none">
+  <defs>
+    <linearGradient id="leatherMark" x1="110" y1="108" x2="402" y2="404" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5D4E37"/>
+      <stop offset="100%" stop-color="#3C2F1C"/>
+    </linearGradient>
+    <linearGradient id="nibMark" x1="256" y1="146" x2="256" y2="334" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D9C3A6"/>
+      <stop offset="50%" stop-color="#B99972"/>
+      <stop offset="100%" stop-color="#6A5D45"/>
+    </linearGradient>
+  </defs>
+  <rect x="108" y="106" width="296" height="304" rx="34" fill="url(#leatherMark)"/>
+  <path d="M126 122H248C252.418 122 256 125.582 256 130V392C256 392 232 384 192 384C152 384 126 392 126 392V122Z" fill="#FEF8F4"/>
+  <path d="M386 122H264C259.582 122 256 125.582 256 130V392C256 392 280 384 320 384C360 384 386 392 386 392V122Z" fill="#F9F2EF"/>
+  <rect x="252" y="122" width="8" height="270" fill="#453722" fill-opacity="0.12"/>
+  <line x1="158" y1="136" x2="158" y2="372" stroke="#BA1A1A" stroke-opacity="0.3" stroke-width="2"/>
+  <path d="M324 106H354V192L339 178L324 192V106Z" fill="#BA1A1A"/>
+  <path d="M256 144L306 232C311 241 310 252 303 261L284 286V318H228V286L209 261C202 252 201 241 206 232L256 144Z" fill="url(#nibMark)" stroke="#453722" stroke-width="4" stroke-linejoin="round"/>
+  <line x1="256" y1="146" x2="256" y2="224" stroke="#453722" stroke-width="3.5" stroke-linecap="round"/>
+  <rect x="220" y="314" width="72" height="22" rx="8" fill="#453722"/>
+  <rect x="230" y="320" width="52" height="5" rx="2.5" fill="#D9C3A6"/>
+  <path d="M247 242V235C247 230.029 251.029 226 256 226C260.971 226 265 230.029 265 235V242" stroke="#453722" stroke-width="3.5" stroke-linecap="round"/>
+  <rect x="242" y="242" width="28" height="22" rx="6" fill="#453722"/>
+  <circle cx="256" cy="253" r="3" fill="#FEF8F4"/>
+  <path d="M138 112C140.5 129 145 133.5 162 136C145 138.5 140.5 143 138 160C135.5 143 131 138.5 114 136C131 133.5 135.5 129 138 112Z" fill="#453722"/>
+  <path d="M380 332C381.8 344 385 347.2 397 349C385 350.8 381.8 354 380 366C378.2 354 375 350.8 363 349C375 347.2 378.2 344 380 332Z" fill="#453722"/>
+</svg>

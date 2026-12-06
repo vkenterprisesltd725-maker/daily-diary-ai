@@ -1,0 +1,122 @@
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000';
+
+export interface OverviewResponse {
+  totalUsers: number;
+  activeUsers: number;
+  otpTotal: number;
+  otpVerified: number;
+  openBugs: number;
+  totalReviews: number;
+  flags: BootstrapFlags;
+}
+
+export interface BootstrapFlags {
+  enable_ai_offline_gemma: boolean;
+  enable_gdrive_sync: boolean;
+  enable_whatsapp_wish: boolean;
+  enable_mail_otp: boolean;
+  maintenance_mode: boolean;
+  min_android_version_code: number;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  displayName: string;
+  role: string;
+  planTier: 'FREE' | 'PRO';
+  status: 'ACTIVE' | 'SUSPENDED';
+  activeDevices: number;
+  lastActiveAt: string;
+}
+
+export interface OtpLogItem {
+  id: string;
+  email: string;
+  deliveryStatus: string;
+  ipHash: string;
+  attempts: number;
+  createdAt: string;
+}
+
+export interface BugReportItem {
+  id: string;
+  userId: string;
+  category: string;
+  severity: string;
+  description: string;
+  status: 'OPEN' | 'TRIAGED' | 'RESOLVED';
+  createdAt: string;
+}
+
+export interface ReviewItem {
+  id: string;
+  userId: string;
+  stars: number;
+  feedbackType: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface AuditItem {
+  id: string;
+  adminId: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  diffJson: Record<string, unknown>;
+  createdAt: string;
+}
+
+async function req<T>(path: string, token: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init?.headers || {})
+    }
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ message: res.statusText }));
+    throw new Error(err.message || err.error || `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export interface AuthAnalytics {
+  totalUsers: number;
+  googleLinkedUsers: number;
+  mailOnlyUsers: number;
+  activeSessions: number;
+  otpDispatched: number;
+  otpVerified: number;
+  otpRateLimited: number;
+  otpFailedOrExpired: number;
+  otpSuccessRatePct: number;
+}
+
+export const AdminApi = {
+  signInWithKey: (email: string, adminKey: string) =>
+    req<{ adminToken: string; email: string; role: string }>('/api/v1/admin/session', '', {
+      method: 'POST',
+      body: JSON.stringify({ email, adminKey })
+    }),
+  mintDevToken: () => req<{ adminToken: string; email: string }>('/api/v1/dev/admin-token', '', { method: 'POST', body: '{}' }),
+  getAuthAnalytics: (token: string) => req<AuthAnalytics>('/api/v1/admin/auth-analytics', token),
+  getOverview: (token: string) => req<OverviewResponse>('/api/v1/admin/overview', token),
+  getUsers: (token: string, q = '') => req<AdminUser[]>(`/api/v1/admin/users?q=${encodeURIComponent(q)}`, token),
+  patchUser: (token: string, id: string, body: Partial<Pick<AdminUser, 'status' | 'planTier'>>) =>
+    req<AdminUser>(`/api/v1/admin/users/${id}`, token, { method: 'PATCH', body: JSON.stringify(body) }),
+  revokeSessions: (token: string, id: string) =>
+    req<{ revokedCount: number }>(`/api/v1/admin/users/${id}/revoke-sessions`, token, { method: 'POST', body: '{}' }),
+  getOtpLogs: (token: string, status = '') =>
+    req<OtpLogItem[]>(`/api/v1/admin/otp-logs${status ? `?status=${encodeURIComponent(status)}` : ''}`, token),
+  getFeedback: (token: string) =>
+    req<{ bugReports: BugReportItem[]; reviews: ReviewItem[] }>('/api/v1/admin/feedback', token),
+  patchBugStatus: (token: string, id: string, status: 'OPEN' | 'TRIAGED' | 'RESOLVED') =>
+    req<BugReportItem>(`/api/v1/admin/feedback/bugs/${id}`, token, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  updateFlags: (token: string, patch: Partial<BootstrapFlags>) =>
+    req<BootstrapFlags>('/api/v1/admin/flags', token, { method: 'PUT', body: JSON.stringify(patch) }),
+  getAudits: (token: string) => req<AuditItem[]>('/api/v1/admin/audit', token)
+};

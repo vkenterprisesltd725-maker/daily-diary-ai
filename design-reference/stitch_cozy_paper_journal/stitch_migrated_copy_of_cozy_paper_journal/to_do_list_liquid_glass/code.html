@@ -1,0 +1,346 @@
+<!DOCTYPE html><html class="light" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>To-Do List</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500;600&amp;family=Hanken+Grotesk:wght@400;600&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+                "on-error": "#ffffff",
+                "on-secondary": "#ffffff",
+                "surface-variant": "#e7e1de",
+                "secondary": "#6a5d45",
+                "surface-container-highest": "#e7e1de",
+                "surface-tint": "#6c5c44",
+                "on-tertiary-fixed-variant": "#414756",
+                "on-primary-fixed-variant": "#53452e",
+                "tertiary-fixed": "#dde2f6",
+                "on-primary-fixed": "#251a07",
+                "background": "#fef8f4",
+                "on-primary-container": "#d5c0a3",
+                "on-tertiary-container": "#bdc2d5",
+                "inverse-surface": "#32302e",
+                "secondary-container": "#f0ddbf",
+                "error-container": "#ffdad6",
+                "error": "#ba1a1a",
+                "on-tertiary-fixed": "#151b29",
+                "on-secondary-fixed": "#241a07",
+                "surface-container": "#f3ede9",
+                "surface-bright": "#fef8f4",
+                "outline-variant": "#cfc5b9",
+                "surface-container-low": "#f9f2ef",
+                "on-tertiary": "#ffffff",
+                "on-primary": "#ffffff",
+                "on-secondary-fixed-variant": "#51452f",
+                "outline": "#7e766c",
+                "surface-container-high": "#ede7e3",
+                "tertiary-container": "#4a5060",
+                "inverse-primary": "#d9c3a6",
+                "secondary-fixed-dim": "#d6c4a7",
+                "on-error-container": "#93000a",
+                "primary-container": "#5d4e37",
+                "tertiary": "#333948",
+                "on-secondary-container": "#6f6149",
+                "surface-container-lowest": "#ffffff",
+                "on-surface-variant": "#4c463d",
+                "tertiary-fixed-dim": "#c0c6d9",
+                "on-surface": "#1d1b19",
+                "primary-fixed": "#f6dfc1",
+                "secondary-fixed": "#f3e0c2",
+                "surface": "#fef8f4",
+                "primary-fixed-dim": "#d9c3a6",
+                "on-background": "#1d1b19",
+                "surface-dim": "#dfd9d5",
+                "primary": "#453722",
+                "inverse-on-surface": "#f6f0ec"
+        },
+        "borderRadius": {
+                "DEFAULT": "1rem",
+                "lg": "2rem",
+                "xl": "3rem",
+                "full": "9999px"
+        },
+        "spacing": {
+                "section-margin": "64px",
+                "element-gap": "16px",
+                "unit": "8px",
+                "container-padding": "24px"
+        },
+        "fontFamily": {
+                "headline-lg": [
+                        "EB Garamond"
+                ],
+                "headline-lg-mobile": [
+                        "EB Garamond"
+                ],
+                "label-sm": [
+                        "Hanken Grotesk"
+                ],
+                "headline-xl": [
+                        "EB Garamond"
+                ],
+                "body-md": [
+                        "Hanken Grotesk"
+                ]
+        },
+        "fontSize": {
+                "headline-lg": [
+                        "32px",
+                        {
+                                "lineHeight": "1.2",
+                                "fontWeight": "500"
+                        }
+                ],
+                "headline-lg-mobile": [
+                        "28px",
+                        {
+                                "lineHeight": "1.2",
+                                "fontWeight": "500"
+                        }
+                ],
+                "label-sm": [
+                        "12px",
+                        {
+                                "lineHeight": "1.0",
+                                "letterSpacing": "0.05em",
+                                "fontWeight": "600"
+                        }
+                ],
+                "headline-xl": [
+                        "48px",
+                        {
+                                "lineHeight": "1.1",
+                                "letterSpacing": "-0.02em",
+                                "fontWeight": "600"
+                        }
+                ],
+                "body-md": [
+                        "16px",
+                        {
+                                "lineHeight": "1.6",
+                                "fontWeight": "400"
+                        }
+                ]
+        }
+},
+    },
+  }
+</script>
+<style>
+        body {
+            background-color: theme('colors.background');
+        }
+        
+        /* Custom Checkbox Styling */
+        .task-checkbox:checked + div {
+            background-color: theme('colors.primary');
+            border-color: theme('colors.primary');
+        }
+        .task-checkbox:checked + div svg {
+            opacity: 1;
+        }
+        .task-card-completed p, .task-card-completed span {
+            color: theme('colors.outline');
+            text-decoration: line-through;
+            text-decoration-color: theme('colors.outline-variant');
+        }
+        
+        /* Liquid Glass Card Styles */
+        .glass-card {
+            background: linear-gradient(135deg, rgba(255,255,255,0.7) 0%, rgba(255,255,255,0.3) 100%);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255,255,255,0.8);
+            box-shadow: 
+                0 4px 24px -1px rgba(0,0,0,0.05),
+                inset 0 0 0 1px rgba(255,255,255,0.5);
+        }
+        
+        .glass-nav {
+            background: rgba(254,248,244,0.7);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-top: 1px solid rgba(255,255,255,0.6);
+        }
+    </style>
+<style data-stitch-css-vh="08cd4b111bbde276===
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  ">
+    body {
+      min-height: max(884px, 884px);
+    }
+  </style>
+</head>
+<body class="text-on-surface font-body-md antialiased pb-24">
+<!-- TopAppBar -->
+<header class="w-full top-0 sticky glass-nav z-40 transition-all duration-300">
+<div class="flex justify-between items-center px-container-padding py-unit max-w-[720px] mx-auto min-h-[64px]">
+<button aria-label="Menu" class="text-on-surface hover:bg-white/50 p-2 rounded-full transition-all active:scale-95 flex items-center justify-center">
+<span class="material-symbols-outlined" data-icon="menu">menu</span>
+</button>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-primary tracking-tight">Tasks</h1>
+<button aria-label="Search" class="text-on-surface hover:bg-white/50 p-2 rounded-full transition-all active:scale-95 flex items-center justify-center">
+<span class="material-symbols-outlined" data-icon="search">search</span>
+</button>
+</div>
+</header>
+<!-- Main Content -->
+<main class="max-w-[720px] mx-auto px-container-padding pt-element-gap flex flex-col gap-6">
+<!-- Pinned / High Priority Area -->
+<div class="mb-4">
+<div class="flex items-center justify-between mb-4 px-2">
+<h2 class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest">Priority</h2>
+<div aria-hidden="true" class="w-4 h-4 bg-gradient-to-br from-tertiary/60 to-tertiary rounded-sm transform rotate-45 flex items-center justify-center shadow-sm border border-white/40"></div>
+</div>
+<!-- Task Card 1 (High Priority) -->
+<label class="block cursor-pointer group">
+<div class="relative glass-card rounded-xl p-5 transition-all duration-300 active:scale-[0.98] hover:shadow-[0_8px_32px_rgba(0,0,0,0.08)] overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-gradient-to-b from-tertiary to-tertiary/40"></div>
+<div class="flex items-start gap-4 pl-2">
+<div class="pt-1 relative">
+<input class="task-checkbox peer sr-only" type="checkbox">
+<div class="w-6 h-6 rounded-full border-2 border-outline-variant bg-white/40 backdrop-blur-sm flex items-center justify-center transition-all duration-300 group-hover:border-primary/50 shadow-inner">
+<svg class="w-4 h-4 text-white opacity-0 transition-opacity duration-200" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+<path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+</div>
+</div>
+<div class="flex-1">
+<p class="font-body-md text-body-md text-on-surface leading-snug mb-2 font-medium">Finalize manuscript draft for Chapter 4</p>
+<div class="flex items-center gap-2 mt-2 bg-white/30 rounded-full px-3 py-1 inline-flex backdrop-blur-sm border border-white/40">
+<span class="material-symbols-outlined text-[14px] text-tertiary" data-icon="schedule">schedule</span>
+<span class="font-label-sm text-label-sm text-tertiary tracking-normal">Due Today, 5:00 PM</span>
+</div>
+</div>
+</div>
+</div>
+</label>
+</div>
+<!-- General Tasks List -->
+<div>
+<h2 class="font-label-sm text-label-sm text-on-surface-variant mb-4 mt-section-margin px-2 uppercase tracking-widest">Upcoming</h2>
+<div class="flex flex-col gap-4">
+<!-- Task Card 2 (Medium Priority) -->
+<label class="block cursor-pointer group">
+<div class="relative glass-card rounded-xl p-5 transition-all duration-300 active:scale-[0.98] hover:shadow-[0_8px_32px_rgba(0,0,0,0.06)] overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-gradient-to-b from-secondary to-secondary/30"></div>
+<div class="flex items-start gap-4 pl-2">
+<div class="pt-1 relative">
+<input class="task-checkbox peer sr-only" type="checkbox">
+<div class="w-6 h-6 rounded-full border-2 border-outline-variant bg-white/40 backdrop-blur-sm flex items-center justify-center transition-all duration-300 group-hover:border-primary/50 shadow-inner">
+<svg class="w-4 h-4 text-white opacity-0 transition-opacity duration-200" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+<path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+</div>
+</div>
+<div class="flex-1">
+<p class="font-body-md text-body-md text-on-surface leading-snug">Review new layout templates with design team</p>
+<div class="flex items-center gap-2 mt-3">
+<span class="w-2 h-2 rounded-full bg-secondary shadow-sm"></span>
+<span class="font-label-sm text-label-sm text-on-surface-variant tracking-normal">Design Review</span>
+</div>
+</div>
+</div>
+</div>
+</label>
+<!-- Task Card 3 (Low Priority) -->
+<label class="block cursor-pointer group">
+<div class="relative glass-card rounded-xl p-5 transition-all duration-300 active:scale-[0.98] hover:shadow-[0_8px_32px_rgba(0,0,0,0.06)] overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-gradient-to-b from-surface-variant to-surface-variant/30"></div>
+<div class="flex items-start gap-4 pl-2">
+<div class="pt-1 relative">
+<input class="task-checkbox peer sr-only" type="checkbox">
+<div class="w-6 h-6 rounded-full border-2 border-outline-variant bg-white/40 backdrop-blur-sm flex items-center justify-center transition-all duration-300 group-hover:border-primary/50 shadow-inner">
+<svg class="w-4 h-4 text-white opacity-0 transition-opacity duration-200" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+<path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+</div>
+</div>
+<div class="flex-1 pt-0.5">
+<p class="font-body-md text-body-md text-on-surface leading-snug">Pick up specialty coffee beans</p>
+</div>
+</div>
+</div>
+</label>
+<!-- Task Card 4 (Completed) -->
+<label class="block cursor-pointer group">
+<div class="relative glass-card rounded-xl p-5 transition-all duration-300 active:scale-[0.98] task-card-completed overflow-hidden opacity-70">
+<div class="flex items-start gap-4 pl-3.5">
+<div class="pt-1 relative">
+<input checked class="task-checkbox peer sr-only" type="checkbox">
+<div class="w-6 h-6 rounded-full border-2 border-primary bg-primary flex items-center justify-center transition-colors shadow-sm">
+<svg class="w-4 h-4 text-white opacity-1 transition-opacity" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+<path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round"></path>
+</svg>
+</div>
+</div>
+<div class="flex-1 pt-0.5">
+<p class="font-body-md text-body-md leading-snug">Morning meditation and journaling session</p>
+</div>
+</div>
+</div>
+</label>
+</div>
+</div>
+</main>
+<!-- Floating Action Button -->
+<div class="fixed bottom-[100px] right-container-padding z-40 max-w-[720px] mx-auto left-0 right-0 flex justify-end px-container-padding pointer-events-none">
+<button aria-label="Add Task" class="pointer-events-auto bg-primary text-on-primary w-[60px] h-[60px] rounded-full flex items-center justify-center shadow-[0_8px_24px_rgba(69,55,34,0.3)] hover:shadow-[0_12px_28px_rgba(69,55,34,0.4)] active:scale-95 transition-all duration-300 hover:bg-primary/90 border border-white/20">
+<span class="material-symbols-outlined text-[28px]" data-icon="add" style="font-variation-settings: &#39;FILL&#39; 1;">add</span>
+</button>
+</div>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 left-0 w-full z-50 glass-nav shadow-[0_-8px_32px_rgba(0,0,0,0.03)] md:hidden pb-safe">
+<div class="flex justify-around items-center px-container-padding pb-6 pt-3 max-w-[720px] mx-auto">
+<!-- Inactive -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary transition-colors active:scale-90 duration-200 w-16" href="#">
+<div class="p-1.5 rounded-xl hover:bg-white/50 transition-colors mb-1">
+<span class="material-symbols-outlined" data-icon="auto_stories">auto_stories</span>
+</div>
+<span class="font-label-sm text-label-sm">Diary</span>
+</a>
+<!-- Active -->
+<a class="flex flex-col items-center justify-center text-primary transition-colors active:scale-90 duration-200 w-16 relative" href="#">
+<div class="p-1.5 rounded-xl bg-white/60 shadow-sm border border-white/80 mb-1 backdrop-blur-md">
+<span class="material-symbols-outlined" data-icon="checklist" style="font-variation-settings: &#39;FILL&#39; 1;">checklist</span>
+</div>
+<span class="font-label-sm text-label-sm">Todos</span>
+<div class="absolute -bottom-2 w-1 h-1 bg-primary rounded-full"></div>
+</a>
+<!-- Inactive -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary transition-colors active:scale-90 duration-200 w-16" href="#">
+<div class="p-1.5 rounded-xl hover:bg-white/50 transition-colors mb-1">
+<span class="material-symbols-outlined" data-icon="calendar_today">calendar_today</span>
+</div>
+<span class="font-label-sm text-label-sm">Events</span>
+</a>
+<!-- Inactive -->
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary transition-colors active:scale-90 duration-200 w-16" href="#">
+<div class="p-1.5 rounded-xl hover:bg-white/50 transition-colors mb-1">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+</div>
+<span class="font-label-sm text-label-sm">Settings</span>
+</a>
+</div>
+</nav>
+<script>
+        // Simple script to toggle completion state styles immediately for better UX
+        document.querySelectorAll('.task-checkbox').forEach(checkbox => {
+            checkbox.addEventListener('change', function() {
+                const card = this.closest('.group').querySelector('.relative');
+                if(this.checked) {
+                    card.classList.add('task-card-completed', 'opacity-70');
+                } else {
+                    card.classList.remove('task-card-completed', 'opacity-70');
+                }
+            });
+        });
+    </script>
+</body></html>

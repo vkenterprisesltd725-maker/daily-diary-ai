@@ -1,0 +1,159 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ANALYST
+  SUPPORT
+  SUPER_ADMIN
+}
+
+enum PlanTier {
+  FREE
+  PRO
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum OtpDeliveryStatus {
+  QUEUED
+  SENT
+  VERIFIED
+  EXPIRED
+  RATE_LIMITED
+  FAILED
+}
+
+enum BugSeverity {
+  LOW
+  MEDIUM
+  CRITICAL
+}
+
+enum BugStatus {
+  OPEN
+  TRIAGED
+  RESOLVED
+}
+
+enum FeedbackType {
+  REVIEW
+  SUGGESTION
+}
+
+model User {
+  id            String        @id @default(uuid())
+  email         String        @unique
+  emailVerified Boolean       @default(false)
+  googleSub     String?       @unique
+  displayName   String        @default("Journal User")
+  role          UserRole      @default(USER)
+  planTier      PlanTier      @default(FREE)
+  status        AccountStatus @default(ACTIVE)
+  mfaVerified   Boolean       @default(false)
+  createdAt     DateTime      @default(now())
+  lastActiveAt  DateTime      @default(now())
+
+  sessions      UserSession[]
+  vaultHeader   VaultHeader?
+  bugReports    BugReport[]
+  reviews       UserReview[]
+  adminAudits   AdminAuditLog[]
+}
+
+model UserSession {
+  id               String    @id @default(uuid())
+  userId           String
+  deviceId         String
+  deviceName       String
+  refreshTokenHash String    @unique
+  lastIp           String
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, deviceId])
+}
+
+model VaultHeader {
+  userId       String   @id
+  wrappedDek   String
+  kdfSalt      String
+  kdfAlgorithm String   @default("Argon2id")
+  keyVersion   Int      @default(1)
+  updatedAt    DateTime @updatedAt
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model OtpLog {
+  id             String            @id @default(uuid())
+  email          String
+  ipHash         String
+  purpose        String            @default("LOGIN")
+  deliveryStatus OtpDeliveryStatus
+  providerMsgId  String?
+  attempts       Int               @default(0)
+  verifiedAt     DateTime?
+  createdAt      DateTime          @default(now())
+
+  @@index([email, createdAt])
+}
+
+model SystemConfig {
+  key       String   @id
+  valueJson Json
+  updatedBy String
+  updatedAt DateTime @updatedAt
+}
+
+model BugReport {
+  id             String      @id @default(uuid())
+  userId         String
+  category       String
+  severity       BugSeverity @default(MEDIUM)
+  description    String
+  appVersion     String?
+  deviceMetaJson Json?
+  status         BugStatus   @default(OPEN)
+  createdAt      DateTime    @default(now())
+
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserReview {
+  id           String       @id @default(uuid())
+  userId       String
+  stars        Int
+  feedbackType FeedbackType
+  message      String
+  createdAt    DateTime     @default(now())
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AdminAuditLog {
+  id         String   @id @default(uuid())
+  adminId    String
+  action     String
+  targetType String
+  targetId   String
+  diffJson   Json
+  ipAddress  String
+  createdAt  DateTime @default(now())
+
+  admin      User     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+}

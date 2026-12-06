@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily Diary AI — Admin Panel UI Prototype</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen p-3 sm:p-5">
+  <div class="max-w-6xl mx-auto space-y-4">
+    <!-- Top Header -->
+    <header class="bg-[var(--card)] border border-[var(--border)] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <svg class="w-10 h-10 rounded-xl shadow-sm shrink-0" viewBox="0 0 512 512" fill="none">
+          <rect width="512" height="512" rx="112" fill="#F6DFC1"/>
+          <rect x="108" y="106" width="296" height="304" rx="34" fill="#453722"/>
+          <path d="M126 122H248C252.4 122 256 125.6 256 130V392C256 392 232 384 192 384C152 384 126 392 126 392V122Z" fill="#FEF8F4"/>
+          <path d="M386 122H264C259.6 122 256 125.6 256 130V392C256 392 280 384 320 384C360 384 386 392 386 392V122Z" fill="#F9F2EF"/>
+          <path d="M324 106H354V192L339 178L324 192V106Z" fill="#BA1A1A"/>
+          <path d="M256 144L306 232C311 241 310 252 303 261L284 286V318H228V286L209 261C202 252 201 241 206 232L256 144Z" fill="#D9C3A6" stroke="#453722" stroke-width="8"/>
+          <rect x="242" y="242" width="28" height="22" rx="6" fill="#453722"/>
+          <circle cx="256" cy="253" r="3.5" fill="#FEF8F4"/>
+        </svg>
+        <div>
+          <h1 class="text-sm sm:text-base font-semibold">Daily Diary AI — Admin Panel</h1>
+          <p class="text-xs text-[var(--muted-foreground)]">OCI Ampere A1 (4 OCPU / 24 GB) • Cozy Paper Brand • Zero-Knowledge Enforced</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <span class="px-2.5 py-1 rounded-full border border-[var(--border)] text-[var(--success)] font-medium">● OCI Nodes Healthy</span>
+        <span class="px-2.5 py-1 rounded-full border border-[var(--border)] text-[var(--muted-foreground)]">MFA: Active (TOTP)</span>
+        <span class="px-2.5 py-1 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">SUPER_ADMIN</span>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs (Responsive horizontal strip + workspace) -->
+    <nav class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-1.5 flex overflow-x-auto gap-1 text-xs">
+      <button onclick="setSection('overview')" id="tab-overview" class="px-3 py-2 rounded-lg font-medium whitespace-nowrap">Overview & OCI Health</button>
+      <button onclick="setSection('users')" id="tab-users" class="px-3 py-2 rounded-lg font-medium whitespace-nowrap">Users & Devices</button>
+      <button onclick="setSection('otp')" id="tab-otp" class="px-3 py-2 rounded-lg font-medium whitespace-nowrap">Mail OTP & Auth Logs</button>
+      <button onclick="setSection('ai')" id="tab-ai" class="px-3 py-2 rounded-lg font-medium whitespace-nowrap">AI Gateway & Prompts</button>
+      <button onclick="setSection('support')" id="tab-support" class="px-3 py-2 rounded-lg font-medium whitespace-nowrap">Bugs & Reviews</button>
+      <button onclick="setSection('flags')" id="tab-flags" class="px-3 py-2 rounded-lg font-medium whitespace-nowrap">Feature Flags & Backups</button>
+      <button onclick="setSection('audit')" id="tab-audit" class="px-3 py-2 rounded-lg font-medium whitespace-nowrap">Admin Audit Trail</button>
+    </nav>
+
+    <!-- Main Dynamic Workspace -->
+    <main id="workspace" class="space-y-4"></main>
+
+    <!-- Drawer Modal for User Inspection -->
+    <div id="userDrawer" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-40">
+      <div id="userDrawerContent" class="w-full max-w-lg bg-[var(--card)] border border-[var(--border)] rounded-2xl p-5 space-y-4 shadow-2xl"></div>
+    </div>
+
+    <!-- Action Toast -->
+    <div id="adminToast" class="hidden fixed bottom-5 right-5 px-4 py-2.5 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium shadow-lg z-50"></div>
+  </div>
+
+  <script>
+    const adminState = {
+      section: 'overview',
+      userQuery: '',
+      otpFilter: 'ALL',
+      aiKillSwitch: false,
+      aiModel: 'gemini-2.5-flash',
+      freeQuota: 15,
+      proQuota: 100,
+      minAndroidVersion: '1.0.0 (Build 10)',
+      prompts: {
+        poetic: 'Rewrite the user diary passage in a warm, reflective, literary tone while preserving every factual detail and first-person voice.',
+        grammar: 'Correct grammar, punctuation, and sentence flow cleanly without altering meaning or tone.',
+        concise: 'Summarize the journal entry into crisp, clear sentences suitable for quick review.'
+      },
+      flags: [
+        { key: 'enable_ai_enhancer', label: 'Inbuilt AI Text Enhancer', desc: 'Allows Android users to enhance diary text via OCI AI Gateway', enabled: true },
+        { key: 'enable_ai_bot', label: 'AI Journal Companion Bot', desc: 'Interactive conversational journaling & formatting assistant', enabled: true },
+        { key: 'enable_weekly_recap', label: 'AI Weekly Recap + Live Photos', desc: 'Generates weekly narrative story digest & photo reel', enabled: true },
+        { key: 'enable_gdrive_sync', label: 'Own Google Drive Sync', desc: 'Encrypted appDataFolder sync for diary entries & photos', enabled: true },
+        { key: 'enable_whatsapp_wish', label: 'Birthday WhatsApp Wish Templates', desc: 'Pre-filled WhatsApp intent + AI birthday wishes', enabled: true },
+        { key: 'enable_mail_otp', label: 'Mail OTP Passwordless Login', desc: '6-digit CSPRNG OTP login via SMTP / OCI Email', enabled: true },
+        { key: 'maintenance_mode', label: 'Maintenance Mode Banner', desc: 'Shows read-only local offline notice in Android client', enabled: false }
+      ],
+      bugReports: [
+        { id: 'BG-204', user: 'alex.morgan@gmail.com', category: 'AI Bot / Recap', severity: 'Medium', summary: 'Recap carousel animation stutters on 12+ photos', status: 'OPEN', time: '14:52 UTC' },
+        { id: 'BG-203', user: 'priya.nair@gmail.com', category: 'Own GDrive Sync', severity: 'Low', summary: 'Retry badge stays visible 2s after Wi-Fi reconnect', status: 'RESOLVED', time: '11:20 UTC' }
+      ],
+      reviews: [
+        { id: 'RV-108', user: 'aarav.sharma@gmail.com', stars: 5, type: 'App Review', text: 'Love the Cozy Paper Liquid Glass aesthetic and zero-knowledge Gmail key!', time: '14:10 UTC' },
+        { id: 'RV-107', user: 'rohan.mehta@outlook.com', stars: 5, type: 'Suggestion', text: 'Add audio voice notes attachment inside notebook pages in v1.1.', time: '09:45 UTC' }
+      ],
+      users: [
+        { id: 'usr_901', email: 'aarav.sharma@gmail.com', auth: 'Google + OTP', devices: 2, lastSync: '2m ago', tier: 'PRO', status: 'ACTIVE', aiToday: 3 },
+        { id: 'usr_902', email: 'priya.nair@gmail.com', auth: 'Mail OTP', devices: 1, lastSync: '18m ago', tier: 'FREE', status: 'ACTIVE', aiToday: 11 },
+        { id: 'usr_903', email: 'rohan.mehta@outlook.com', auth: 'Mail OTP', devices: 1, lastSync: '3h ago', tier: 'FREE', status: 'ACTIVE', aiToday: 0 },
+        { id: 'usr_904', email: 'spam.bot99@temp-mail.org', auth: 'Mail OTP', devices: 4, lastSync: 'Never', tier: 'FREE', status: 'SUSPENDED', aiToday: 15 }
+      ],
+      otpLogs: [
+        { id: 'otp_771', email: 'aarav.sharma@gmail.com', status: 'VERIFIED', ip: '103.21.xx.14', latency: '410ms', time: '13:38 UTC' },
+        { id: 'otp_770', email: 'priya.nair@gmail.com', status: 'SENT', ip: '49.36.xx.88', latency: '385ms', time: '13:34 UTC' },
+        { id: 'otp_769', email: 'spam.bot99@temp-mail.org', status: 'RATE_LIMITED', ip: '185.220.xx.9', latency: '12ms', time: '13:29 UTC' },
+        { id: 'otp_768', email: 'kabir.v@gmail.com', status: 'EXPIRED', ip: '122.176.xx.41', latency: '440ms', time: '13:15 UTC' }
+      ],
+      backups: [
+        { id: 'bkp_1206', file: 'pg_daily_diary_2026-12-06.sql.enc', size: '48.4 MB', target: 'OCI Object Storage (ap-mumbai-1)', status: 'VERIFIED' },
+        { id: 'bkp_1205', file: 'pg_daily_diary_2026-12-05.sql.enc', size: '47.9 MB', target: 'OCI Object Storage (ap-mumbai-1)', status: 'VERIFIED' }
+      ],
+      audits: [
+        { time: '13:12 UTC', admin: 'you@admin', action: 'AI_QUOTA_UPDATED', target: 'FREE tier: 10 -> 15/day' },
+        { time: '12:40 UTC', admin: 'system-cron', action: 'OCI_PG_BACKUP', target: 'Uploaded encrypted snapshot (48.4 MB)' },
+        { time: '11:05 UTC', admin: 'you@admin', action: 'USER_SUSPENDED', target: 'usr_904 (OTP abuse rate-limit)' }
+      ]
+    };
+
+    function notify(msg) {
+      const t = document.getElementById('adminToast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window._admToast);
+      window._admToast = setTimeout(() => t.classList.add('hidden'), 2600);
+    }
+
+    function addAudit(action, target) {
+      const now = new Date().toISOString().slice(11,16) + ' UTC';
+      adminState.audits.unshift({ time: now, admin: 'you@admin', action, target });
+    }
+
+    function setSection(sec) {
+      adminState.section = sec;
+      render();
+    }
+
+    function render() {
+      ['overview','users','otp','ai','support','flags','audit'].forEach(s => {
+        const el = document.getElementById('tab-' + s);
+        el.className = s === adminState.section
+          ? 'px-3 py-2 rounded-lg font-medium whitespace-nowrap bg-[var(--primary)] text-[var(--primary-foreground)]'
+          : 'px-3 py-2 rounded-lg font-medium whitespace-nowrap text-[var(--muted-foreground)] hover:bg-[var(--accent)]';
+      });
+
+      const ws = document.getElementById('workspace');
+      if (adminState.section === 'overview') ws.innerHTML = renderOverview();
+      if (adminState.section === 'users') ws.innerHTML = renderUsers();
+      if (adminState.section === 'otp') ws.innerHTML = renderOtp();
+      if (adminState.section === 'ai') ws.innerHTML = renderAi();
+      if (adminState.section === 'support') ws.innerHTML = renderSupport();
+      if (adminState.section === 'flags') ws.innerHTML = renderFlags();
+      if (adminState.section === 'audit') ws.innerHTML = renderAudit();
+    }
+
+    function renderOverview() {
+      return `
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-1">
+            <div class="text-xs text-[var(--muted-foreground)]">Total Registered Users</div>
+            <div class="text-2xl font-bold tabular-nums">1,248</div>
+            <div class="text-xs text-[var(--success)]">+64 this week</div>
+          </div>
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-1">
+            <div class="text-xs text-[var(--muted-foreground)]">Mail OTP Delivery Rate</div>
+            <div class="text-2xl font-bold tabular-nums">99.4%</div>
+            <div class="text-xs text-[var(--muted-foreground)]">Avg latency 398ms</div>
+          </div>
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-1">
+            <div class="text-xs text-[var(--muted-foreground)]">AI Enhancements Today</div>
+            <div class="text-2xl font-bold tabular-nums">892</div>
+            <div class="text-xs text-[var(--muted-foreground)]">Model: ${adminState.aiModel}</div>
+          </div>
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-1">
+            <div class="text-xs text-[var(--muted-foreground)]">OCI Ampere A1 RAM</div>
+            <div class="text-2xl font-bold tabular-nums">6.2 / 24 GB</div>
+            <div class="text-xs text-[var(--success)]">Always-Free Tier OK</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold">7-Day Active Users & AI Calls</h2>
+              <span class="text-xs text-[var(--muted-foreground)]">Zero-knowledge metadata only</span>
+            </div>
+            <svg viewBox="0 0 420 150" class="w-full h-40">
+              <line x1="30" y1="20" x2="30" y2="125" stroke="currentColor" stroke-opacity="0.15"/>
+              <line x1="30" y1="125" x2="405" y2="125" stroke="currentColor" stroke-opacity="0.15"/>
+              <polyline fill="none" stroke="var(--chart-1)" stroke-width="2.5" points="45,100 100,88 155,92 210,70 265,62 320,48 375,34"/>
+              <polyline fill="none" stroke="var(--chart-2)" stroke-width="2.5" points="45,112 100,104 155,98 210,95 265,80 320,74 375,58"/>
+              ${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map((d,i)=>`<text x="${45+i*55}" y="142" text-anchor="middle" fill="currentColor" fill-opacity="0.65" font-size="12">${d}</text>`).join('')}
+            </svg>
+            <div class="flex gap-4 text-xs text-[var(--muted-foreground)]">
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[var(--chart-1)]"></span>DAU (412)</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[var(--chart-2)]"></span>AI Enhance Calls</span>
+            </div>
+          </div>
+
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <h2 class="text-sm font-semibold">OCI Service Stack Status</h2>
+            <div class="space-y-2 text-xs">
+              <div class="flex items-center justify-between p-2.5 rounded-lg border border-[var(--border)]">
+                <span>PostgreSQL 16 (Private Subnet)</span>
+                <span class="text-[var(--success)] font-medium">Healthy • 14ms</span>
+              </div>
+              <div class="flex items-center justify-between p-2.5 rounded-lg border border-[var(--border)]">
+                <span>Redis 7 (OTP + Rate Limiter)</span>
+                <span class="text-[var(--success)] font-medium">Healthy • 1.2ms</span>
+              </div>
+              <div class="flex items-center justify-between p-2.5 rounded-lg border border-[var(--border)]">
+                <span>Caddy / OCI LB (TLS 1.3)</span>
+                <span class="text-[var(--success)] font-medium">Cert Valid (82d)</span>
+              </div>
+              <div class="flex items-center justify-between p-2.5 rounded-lg border border-[var(--border)]">
+                <span>Nightly Encrypted PG Backup</span>
+                <span class="text-[var(--success)] font-medium">Last OK: 12:40 UTC</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderUsers() {
+      const filtered = adminState.users.filter(u => u.email.toLowerCase().includes(adminState.userQuery.toLowerCase()));
+      return `
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="p-3 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs text-[var(--muted-foreground)]">
+            🔒 <b>Zero-Knowledge Guarantee:</b> Only account metadata, device counts, and sync timestamps are visible here. Diary entries, photos, todos, and birthdays are encrypted on-device and synced to each user's own Google Drive.
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <input type="text" placeholder="Search user by email..." value="${adminState.userQuery}" oninput="adminState.userQuery=this.value; render();" class="w-full sm:w-72 px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs" />
+            <span class="text-xs text-[var(--muted-foreground)]">${filtered.length} users shown</span>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                <tr>
+                  <th class="py-2.5 pr-3">Email</th>
+                  <th class="py-2.5 px-3">Auth</th>
+                  <th class="py-2.5 px-3">Devices</th>
+                  <th class="py-2.5 px-3">Last GDrive Sync</th>
+                  <th class="py-2.5 px-3">Tier</th>
+                  <th class="py-2.5 px-3">Status</th>
+                  <th class="py-2.5 pl-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.map(u => `
+                  <tr class="border-b last:border-0 border-[var(--border)]">
+                    <td class="py-2.5 pr-3 font-medium">${u.email}</td>
+                    <td class="py-2.5 px-3 text-[var(--muted-foreground)]">${u.auth}</td>
+                    <td class="py-2.5 px-3 tabular-nums">${u.devices}</td>
+                    <td class="py-2.5 px-3 text-[var(--muted-foreground)]">${u.lastSync}</td>
+                    <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full border border-[var(--border)]">${u.tier}</span></td>
+                    <td class="py-2.5 px-3">
+                      <span class="px-2 py-0.5 rounded-full font-medium ${u.status==='ACTIVE' ? 'text-[var(--success)]' : 'text-[var(--error)]'}">${u.status}</span>
+                    </td>
+                    <td class="py-2.5 pl-3 text-right">
+                      <button onclick="openUserModal('${u.id}')" class="px-2.5 py-1 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)]">Manage</button>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function openUserModal(id) {
+      const u = adminState.users.find(x => x.id === id);
+      const box = document.getElementById('userDrawerContent');
+      box.innerHTML = `
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-bold">Manage User: ${u.email}</h3>
+          <button onclick="document.getElementById('userDrawer').classList.add('hidden')" class="text-xs text-[var(--muted-foreground)]">Close ✕</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="p-2.5 rounded-lg border border-[var(--border)]">ID: <span class="font-mono">${u.id}</span></div>
+          <div class="p-2.5 rounded-lg border border-[var(--border)]">AI Calls Today: <b>${u.aiToday}</b></div>
+          <div class="p-2.5 rounded-lg border border-[var(--border)]">Active Devices: <b>${u.devices}</b></div>
+          <div class="p-2.5 rounded-lg border border-[var(--border)]">Plan Tier: <b>${u.tier}</b></div>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs pt-2">
+          <button onclick="toggleUserStatus('${u.id}')" class="px-3 py-2 rounded-lg border border-[var(--border)] font-medium">${u.status==='ACTIVE' ? 'Suspend Account' : 'Reactivate Account'}</button>
+          <button onclick="toggleUserTier('${u.id}')" class="px-3 py-2 rounded-lg border border-[var(--border)] font-medium">Switch to ${u.tier==='FREE' ? 'PRO' : 'FREE'}</button>
+          <button onclick="revokeSessions('${u.id}')" class="px-3 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">Force Logout All Devices</button>
+        </div>
+      `;
+      document.getElementById('userDrawer').classList.remove('hidden');
+    }
+
+    function toggleUserStatus(id) {
+      const u = adminState.users.find(x => x.id === id);
+      u.status = u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';
+      addAudit('USER_STATUS_CHANGE', `${u.email} -> ${u.status}`);
+      document.getElementById('userDrawer').classList.add('hidden');
+      notify(`Updated ${u.email} to ${u.status}`);
+      render();
+    }
+
+    function toggleUserTier(id) {
+      const u = adminState.users.find(x => x.id === id);
+      u.tier = u.tier === 'FREE' ? 'PRO' : 'FREE';
+      addAudit('USER_TIER_CHANGE', `${u.email} -> ${u.tier}`);
+      document.getElementById('userDrawer').classList.add('hidden');
+      notify(`Updated ${u.email} to ${u.tier}`);
+      render();
+    }
+
+    function revokeSessions(id) {
+      const u = adminState.users.find(x => x.id === id);
+      u.devices = 0;
+      addAudit('SESSIONS_REVOKED', `All refresh tokens invalidated for ${u.email}`);
+      document.getElementById('userDrawer').classList.add('hidden');
+      notify(`Revoked all active sessions for ${u.email}`);
+      render();
+    }
+
+    function renderOtp() {
+      const rows = adminState.otpFilter === 'ALL' ? adminState.otpLogs : adminState.otpLogs.filter(r => r.status === adminState.otpFilter);
+      return `
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold">Mail OTP Dispatch & Rate-Limit Logs</h2>
+            <div class="flex flex-wrap gap-1.5 text-xs">
+              ${['ALL','VERIFIED','SENT','RATE_LIMITED','EXPIRED'].map(f => `
+                <button onclick="adminState.otpFilter='${f}'; render()" class="px-2.5 py-1 rounded-lg border border-[var(--border)] ${adminState.otpFilter===f ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : ''}">${f}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                <tr>
+                  <th class="py-2 pr-3">Log ID</th>
+                  <th class="py-2 px-3">Recipient</th>
+                  <th class="py-2 px-3">Status</th>
+                  <th class="py-2 px-3">Masked IP</th>
+                  <th class="py-2 px-3">SMTP Latency</th>
+                  <th class="py-2 pl-3">Timestamp</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.map(r => `
+                  <tr class="border-b last:border-0 border-[var(--border)]">
+                    <td class="py-2.5 pr-3 font-mono">${r.id}</td>
+                    <td class="py-2.5 px-3">${r.email}</td>
+                    <td class="py-2.5 px-3 font-semibold ${r.status==='VERIFIED' ? 'text-[var(--success)]' : r.status==='RATE_LIMITED' ? 'text-[var(--error)]' : 'text-[var(--warning)]'}">${r.status}</td>
+                    <td class="py-2.5 px-3 font-mono text-[var(--muted-foreground)]">${r.ip}</td>
+                    <td class="py-2.5 px-3 tabular-nums">${r.latency}</td>
+                    <td class="py-2.5 pl-3 text-[var(--muted-foreground)]">${r.time}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAi() {
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold">AI Gateway Model & Quotas</h2>
+              <button onclick="adminState.aiKillSwitch=!adminState.aiKillSwitch; addAudit('AI_KILL_SWITCH', adminState.aiKillSwitch ? 'ENABLED' : 'DISABLED'); notify('AI Kill-Switch: ' + (adminState.aiKillSwitch ? 'ON' : 'OFF')); render();" class="px-3 py-1.5 rounded-lg text-xs font-semibold ${adminState.aiKillSwitch ? 'bg-[var(--error)] text-white' : 'border border-[var(--border)]'}">
+                ${adminState.aiKillSwitch ? '⚠ AI Kill-Switch: ACTIVE' : 'Emergency AI Kill-Switch'}
+              </button>
+            </div>
+
+            <div class="space-y-1.5 text-xs">
+              <label class="font-medium text-[var(--muted-foreground)]">Active LLM Provider / Model</label>
+              <select onchange="adminState.aiModel=this.value; addAudit('AI_MODEL_CHANGED', this.value); notify('Switched AI model to ' + this.value); render();" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)]">
+                <option value="gemini-2.5-flash" ${adminState.aiModel==='gemini-2.5-flash'?'selected':''}>Google Gemini 2.5 Flash (Fast & Cost-Effective)</option>
+                <option value="gemini-2.5-pro" ${adminState.aiModel==='gemini-2.5-pro'?'selected':''}>Google Gemini 2.5 Pro (Rich Literary)</option>
+                <option value="gpt-4o-mini" ${adminState.aiModel==='gpt-4o-mini'?'selected':''}>OpenAI GPT-4o Mini (Fallback)</option>
+              </select>
+            </div>
+
+            <div class="space-y-3 text-xs">
+              <div>
+                <div class="flex justify-between mb-1"><span>Free Tier Daily Quota</span><b>${adminState.freeQuota} calls/day</b></div>
+                <input type="range" min="5" max="50" value="${adminState.freeQuota}" oninput="adminState.freeQuota=this.value; render();" class="w-full accent-[var(--primary)]" />
+              </div>
+              <div>
+                <div class="flex justify-between mb-1"><span>Pro Tier Daily Quota</span><b>${adminState.proQuota} calls/day</b></div>
+                <input type="range" min="20" max="500" step="10" value="${adminState.proQuota}" oninput="adminState.proQuota=this.value; render();" class="w-full accent-[var(--primary)]" />
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <h2 class="text-sm font-semibold">Diary Enhancement System Prompts</h2>
+            <div class="space-y-2 text-xs">
+              <label class="font-medium text-[var(--muted-foreground)]">Warm & Poetic Tone</label>
+              <textarea id="promptPoetic" rows="3" class="w-full p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">${adminState.prompts.poetic}</textarea>
+              <label class="font-medium text-[var(--muted-foreground)]">Fix Grammar Tone</label>
+              <textarea id="promptGrammar" rows="2" class="w-full p-2.5 rounded-lg border border-[var(--border)] bg-[var(--background)]">${adminState.prompts.grammar}</textarea>
+              <button onclick="adminState.prompts.poetic=document.getElementById('promptPoetic').value; adminState.prompts.grammar=document.getElementById('promptGrammar').value; addAudit('AI_PROMPTS_SAVED','Updated enhancement system prompts'); notify('Saved AI system prompts to PostgreSQL');" class="px-4 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">Save Prompt Templates</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFlags() {
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <h2 class="text-sm font-semibold">Remote Feature Flags & App Gate</h2>
+            <div class="space-y-2">
+              ${adminState.flags.map((f, i) => `
+                <label class="flex items-center justify-between gap-3 p-3 rounded-lg border border-[var(--border)] text-xs cursor-pointer">
+                  <div>
+                    <div class="font-semibold">${f.label} <span class="font-mono text-[var(--muted-foreground)]">(${f.key})</span></div>
+                    <div class="text-[var(--muted-foreground)]">${f.desc}</div>
+                  </div>
+                  <input type="checkbox" ${f.enabled ? 'checked' : ''} onchange="toggleFlag(${i})" class="w-4 h-4 accent-[var(--primary)]" />
+                </label>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold">OCI Object Storage Backups</h2>
+              <button onclick="triggerBackup()" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold">Run Backup Now</button>
+            </div>
+            <div class="space-y-2 text-xs">
+              ${adminState.backups.map(b => `
+                <div class="p-3 rounded-lg border border-[var(--border)] flex items-center justify-between gap-2">
+                  <div>
+                    <div class="font-mono font-medium">${b.file}</div>
+                    <div class="text-[var(--muted-foreground)]">${b.target} • ${b.size}</div>
+                  </div>
+                  <span class="text-[var(--success)] font-semibold">${b.status}</span>
+                </div>
+              `).join('')}
+            </div>
+            <div class="pt-2 space-y-1.5 text-xs">
+              <label class="font-medium text-[var(--muted-foreground)]">Minimum Supported Android Version</label>
+              <input type="text" value="${adminState.minAndroidVersion}" onchange="adminState.minAndroidVersion=this.value; addAudit('MIN_VERSION_SET', this.value); notify('Updated min Android version');" class="w-full px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--background)]" />
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function toggleFlag(idx) {
+      const f = adminState.flags[idx];
+      f.enabled = !f.enabled;
+      addAudit('FLAG_TOGGLED', `${f.key} = ${f.enabled}`);
+      notify(`${f.key} set to ${f.enabled}`);
+      render();
+    }
+
+    function triggerBackup() {
+      const ts = new Date().toISOString().slice(0,10);
+      adminState.backups.unshift({
+        id: 'bkp_' + Date.now(),
+        file: `pg_daily_diary_${ts}_manual.sql.enc`,
+        size: '48.6 MB',
+        target: 'OCI Object Storage (ap-mumbai-1)',
+        status: 'VERIFIED'
+      });
+      addAudit('MANUAL_BACKUP', 'Encrypted pg_dump uploaded to OCI Object Storage');
+      notify('Encrypted PostgreSQL backup uploaded to OCI Object Storage');
+      render();
+    }
+
+    function renderSupport() {
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold">Bug Reports Queue (From App Settings)</h2>
+              <span class="text-xs text-[var(--muted-foreground)]">${adminState.bugReports.filter(b=>b.status==='OPEN').length} open</span>
+            </div>
+            <div class="space-y-2.5 text-xs">
+              ${adminState.bugReports.map((b, i) => `
+                <div class="p-3 rounded-lg border border-[var(--border)] space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="font-mono font-semibold">${b.id} • ${b.category} (${b.severity})</span>
+                    <span class="font-semibold ${b.status==='RESOLVED' ? 'text-[var(--success)]' : 'text-[var(--warning)]'}">${b.status}</span>
+                  </div>
+                  <p class="text-[var(--foreground)]">${b.summary}</p>
+                  <div class="flex items-center justify-between text-[var(--muted-foreground)]">
+                    <span>${b.user} • ${b.time}</span>
+                    <button onclick="adminState.bugReports[${i}].status = adminState.bugReports[${i}].status==='OPEN' ? 'RESOLVED' : 'OPEN'; addAudit('BUG_STATUS_UPDATED', '${b.id} -> ' + adminState.bugReports[${i}].status); notify('Updated ${b.id}'); render();" class="px-2.5 py-1 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)]">${b.status==='OPEN' ? 'Mark Resolved' : 'Reopen'}</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+            <h2 class="text-sm font-semibold">User Reviews & Feature Suggestions</h2>
+            <div class="space-y-2.5 text-xs">
+              ${adminState.reviews.map(r => `
+                <div class="p-3 rounded-lg border border-[var(--border)] space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="font-semibold">${r.user} • ${r.type}</span>
+                    <span class="font-semibold text-[var(--warning)]">${r.stars} / 5 Stars</span>
+                  </div>
+                  <p class="text-[var(--foreground)]">"${r.text}"</p>
+                  <div class="text-[var(--muted-foreground)]">${r.id} • ${r.time}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAudit() {
+      return `
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold">Immutable Admin Audit Trail</h2>
+            <span class="text-xs text-[var(--muted-foreground)]">Every change you test in this prototype appends here live</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="border-b border-[var(--border)] text-[var(--muted-foreground)]">
+                <tr>
+                  <th class="py-2 pr-3">Timestamp</th>
+                  <th class="py-2 px-3">Actor</th>
+                  <th class="py-2 px-3">Action</th>
+                  <th class="py-2 pl-3">Detail</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${adminState.audits.map(a => `
+                  <tr class="border-b last:border-0 border-[var(--border)]">
+                    <td class="py-2.5 pr-3 font-mono text-[var(--muted-foreground)]">${a.time}</td>
+                    <td class="py-2.5 px-3">${a.admin}</td>
+                    <td class="py-2.5 px-3 font-mono font-semibold">${a.action}</td>
+                    <td class="py-2.5 pl-3">${a.target}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    render();
+  </script>
+</body>
+</html>

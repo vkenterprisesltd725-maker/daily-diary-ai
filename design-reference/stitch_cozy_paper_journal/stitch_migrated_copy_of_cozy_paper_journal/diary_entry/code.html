@@ -1,0 +1,334 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Reflections - Diary</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&amp;family=Source+Sans+3:wght@400;600&amp;family=Literata:ital,wght@0,400;0,700;1,400&amp;family=Nothing+You+Could+Do&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<style>
+        /* Tonal Layering & Soft Ambient Shadows */
+        .paper-shadow {
+            box-shadow: 0px 4px 20px rgba(69, 55, 34, 0.05);
+        }
+        
+        /* Subtle noise texture */
+        .noise-bg {
+            position: relative;
+        }
+        .noise-bg::before {
+            content: "";
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.03'/%3E%3C/svg%3E");
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Horizontal lines for notebook aesthetic */
+        .notebook-lines {
+            background-image: repeating-linear-gradient(
+                transparent,
+                transparent 31px,
+                rgba(93, 78, 55, 0.1) 31px,
+                rgba(93, 78, 55, 0.1) 32px
+            );
+            background-attachment: local;
+            line-height: 32px;
+        }
+
+        /* Gutter */
+        .notebook-gutter {
+            border-left: 2px solid rgba(93, 78, 55, 0.2);
+            position: relative;
+        }
+        .notebook-gutter::after {
+            content: '';
+            position: absolute;
+            left: 28px;
+            top: 0;
+            bottom: 0;
+            width: 1px;
+            background-color: rgba(186, 26, 26, 0.2); /* Subtle red accent line */
+        }
+        
+        .handwriting-font {
+            font-family: 'Nothing You Could Do', cursive;
+        }
+        
+        /* Ensure content stays above noise */
+        .content-layer {
+            position: relative;
+            z-index: 1;
+        }
+    </style>
+<script id="tailwind-config">
+        tailwind.config = {
+          darkMode: "class",
+          theme: {
+            extend: {
+              "colors": {
+                      "surface-bright": "#fff8f3",
+                      "surface-tint": "#6c5c44",
+                      "on-primary": "#ffffff",
+                      "surface": "#fff8f3",
+                      "secondary-fixed-dim": "#d6c4a7",
+                      "surface-container-high": "#f6e6d0",
+                      "primary": "#453722",
+                      "primary-fixed-dim": "#d9c3a6",
+                      "on-secondary": "#ffffff",
+                      "outline-variant": "#cfc5b9",
+                      "inverse-primary": "#d9c3a6",
+                      "surface-variant": "#f0e0cb",
+                      "on-error-container": "#93000a",
+                      "on-tertiary-fixed": "#281903",
+                      "error-container": "#ffdad6",
+                      "surface-container-low": "#fff2e0",
+                      "on-secondary-fixed": "#241a07",
+                      "tertiary": "#49361d",
+                      "on-surface-variant": "#4c463d",
+                      "secondary-fixed": "#f3e0c2",
+                      "on-tertiary-fixed-variant": "#574329",
+                      "on-secondary-fixed-variant": "#51452f",
+                      "surface-dim": "#e7d8c2",
+                      "inverse-on-surface": "#feefd8",
+                      "on-secondary-container": "#6f6149",
+                      "tertiary-fixed-dim": "#dfc29f",
+                      "tertiary-fixed": "#fcdeba",
+                      "secondary": "#6a5d45",
+                      "on-error": "#ffffff",
+                      "primary-fixed": "#f6dfc1",
+                      "outline": "#7e766c",
+                      "on-tertiary-container": "#dcbf9c",
+                      "on-primary-container": "#d5c0a3",
+                      "error": "#ba1a1a",
+                      "on-primary-fixed-variant": "#53452e",
+                      "secondary-container": "#f0ddbf",
+                      "surface-container-lowest": "#ffffff",
+                      "on-background": "#221a0d",
+                      "on-surface": "#221a0d",
+                      "on-tertiary": "#ffffff",
+                      "primary-container": "#5d4e37",
+                      "surface-container": "#fcecd6",
+                      "surface-container-highest": "#f0e0cb",
+                      "background": "#fff8f3",
+                      "on-primary-fixed": "#251a07",
+                      "inverse-surface": "#382f20",
+                      "tertiary-container": "#624d32"
+              },
+              "borderRadius": {
+                      "DEFAULT": "0.25rem",
+                      "lg": "0.5rem",
+                      "xl": "0.75rem",
+                      "full": "9999px"
+              },
+              "spacing": {
+                      "margin-page": "24px",
+                      "stack-unit": "8px",
+                      "gutter-grid": "16px",
+                      "section-gap": "40px"
+              },
+              "fontFamily": {
+                      "headline-md": [
+                              "Playfair Display"
+                      ],
+                      "headline-lg-mobile": [
+                              "Playfair Display"
+                      ],
+                      "label-caps": [
+                              "\"Source Sans 3\""
+                      ],
+                      "body-lg": [
+                              "\"Source Sans 3\""
+                      ],
+                      "headline-lg": [
+                              "Playfair Display"
+                      ],
+                      "body-entry": [
+                              "Literata"
+                      ]
+              },
+              "fontSize": {
+                      "headline-md": [
+                              "24px",
+                              {
+                                      "lineHeight": "1.3",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "headline-lg-mobile": [
+                              "26px",
+                              {
+                                      "lineHeight": "1.2",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "label-caps": [
+                              "12px",
+                              {
+                                      "lineHeight": "1",
+                                      "letterSpacing": "0.1em",
+                                      "fontWeight": "600"
+                              }
+                      ],
+                      "body-lg": [
+                              "18px",
+                              {
+                                      "lineHeight": "1.6",
+                                      "fontWeight": "400"
+                              }
+                      ],
+                      "headline-lg": [
+                              "32px",
+                              {
+                                      "lineHeight": "1.2",
+                                      "letterSpacing": "-0.02em",
+                                      "fontWeight": "700"
+                              }
+                      ],
+                      "body-entry": [
+                              "17px",
+                              {
+                                      "lineHeight": "1.8",
+                                      "fontWeight": "400"
+                              }
+                      ]
+              }
+      },
+          },
+        }
+      </script>
+<style data-stitch-css-vh="08cd4b111bbde276===
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  ">
+    body {
+      min-height: max(884px, 884px);
+    }
+  </style>
+  </head>
+<body class="bg-background text-on-background noise-bg min-h-[884px] flex flex-col font-body-lg pb-32" data-stitch-vh="min-h-[884px]===min-h-screen">
+<!-- TopAppBar -->
+<header class="bg-surface-bright dark:bg-surface-dim w-full top-0 sticky shadow-sm z-40">
+<div class="flex justify-between items-center px-margin-page py-stack-unit max-w-[720px] mx-auto">
+<button aria-label="menu" class="text-on-surface-variant dark:text-on-surface-variant hover:opacity-80 transition-opacity active:scale-95 transition-transform">
+<span class="material-symbols-outlined" style="font-variation-settings: &#39;FILL&#39; 0;">menu</span>
+</button>
+<h1 class="font-headline-md text-headline-md text-primary dark:text-primary-fixed-dim">Reflections</h1>
+<button aria-label="search" class="text-on-surface-variant dark:text-on-surface-variant hover:opacity-80 transition-opacity active:scale-95 transition-transform">
+<span class="material-symbols-outlined" style="font-variation-settings: &#39;FILL&#39; 0;">search</span>
+</button>
+</div>
+</header>
+<!-- Main Canvas -->
+<main class="flex-grow content-layer w-full max-w-[720px] mx-auto px-margin-page pt-section-gap flex flex-col gap-section-gap">
+<!-- Entry 1 -->
+<article class="bg-[#F6EFE6] rounded-[24px] paper-shadow p-6 relative overflow-hidden flex flex-col gap-4">
+<!-- Accent strip -->
+<div class="absolute left-0 top-0 bottom-0 w-[4px] bg-secondary-fixed"></div>
+<header class="flex justify-between items-start mb-2 pl-4 border-b border-[#E8D5B7] pb-2">
+<time class="handwriting-font text-2xl text-primary">October 24th, 2023</time>
+<div class="text-on-surface-variant flex gap-2">
+<span class="material-symbols-outlined text-[18px]">partly_cloudy_day</span>
+<span class="material-symbols-outlined text-[18px]">mood</span>
+</div>
+</header>
+<div class="notebook-gutter pl-10 pr-2">
+<div class="notebook-lines font-body-entry text-body-entry text-on-surface-variant min-h-[150px]">
+                    Today felt unusually quiet. The morning mist hung low over the hills, making the walk down to the cafe feel like moving through a dream. I spent two hours just sketching the espresso machine and listening to the ambient hum of conversations. 
+                    <br><br>
+                    Sometimes I think these slow days are the ones that actually build the foundation for everything else. I need to remember this feeling when things get frantic next week.
+                </div>
+</div>
+<!-- Bookmark -->
+<div class="absolute top-0 right-6 w-8 h-12 bg-[#8B7355] flex justify-center items-end pb-1 shadow-sm" style="clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 85%, 0 100%);">
+<span class="material-symbols-outlined text-white text-[16px]">push_pin</span>
+</div>
+</article>
+<!-- Entry 2 -->
+<article class="bg-[#F6EFE6] rounded-[24px] paper-shadow p-6 relative overflow-hidden flex flex-col gap-4">
+<!-- Accent strip -->
+<div class="absolute left-0 top-0 bottom-0 w-[4px] bg-tertiary-fixed"></div>
+<header class="flex justify-between items-start mb-2 pl-4 border-b border-[#E8D5B7] pb-2">
+<time class="handwriting-font text-2xl text-primary">October 22nd, 2023</time>
+<div class="text-on-surface-variant flex gap-2">
+<span class="material-symbols-outlined text-[18px]">rainy</span>
+<span class="material-symbols-outlined text-[18px]">sentiment_satisfied</span>
+</div>
+</header>
+<div class="notebook-gutter pl-10 pr-2">
+<div class="notebook-lines font-body-entry text-body-entry text-on-surface-variant min-h-[150px]">
+                    Read three chapters of that new novel. It&#39;s fascinating how the author builds tension just through the descriptions of the architecture. It made me look at my own apartment differently. 
+                    <br><br>
+                    Note to self: start paying more attention to the structural details of spaces. Maybe bring the camera next time I go downtown.
+                </div>
+</div>
+<div class="pl-10 mt-2 grid grid-cols-2 gap-2">
+<div class="aspect-square bg-surface-variant rounded-lg overflow-hidden relative shadow-sm">
+<img class="w-full h-full object-cover" data-alt="A close up, slightly blurry, moody photograph of rain droplets on a cafe window pane, looking out onto a blurred street scene in soft muted browns and greys, evoking a cozy, introspective rainy day aesthetic." src="https://lh3.googleusercontent.com/aida/ALJJyrBaM_2dXnWq0M-1I2_ea3gV8TuU75bJjSM3kP7UR7lZatA9ubsiq5RqdQQpIo2YSemmGjC7fAYwQrcYqvb2dDLUfd6dgwhLizAlaASUmLxZJ52PhmrNbb_SdxuW_75ghY0H_5IqoijiytBru8sA4-UJ_i6AUz-QBMOZ-p-F9J-SwNbBew4QxBeUNGhckF8uJEFv6hQhfnHjLZQxN-m2lmNSGIK28Z8TK-5OCR5vqUCFQRtkIg">
+</div>
+</div>
+</article>
+</main>
+<!-- FAB -->
+<button class="fixed bottom-24 right-margin-page bg-primary-container text-[#FDF8F0] w-14 h-14 rounded-full flex items-center justify-center shadow-lg hover:opacity-90 active:scale-95 transition-all z-40 md:right-[calc(50%-360px+24px)]">
+<span class="material-symbols-outlined text-3xl">add</span>
+</button>
+<!-- BottomNavBar -->
+<nav class="bg-surface/80 dark:bg-surface-dim/80 backdrop-blur-md fixed bottom-0 w-full z-50 shadow-[0px_-4px_20px_rgba(69,55,34,0.05)] md:hidden">
+<ul class="flex justify-around items-center px-margin-page pb-6 pt-2">
+<!-- Active: Diary -->
+<li>
+<a class="flex flex-col items-center justify-center text-primary dark:text-primary-fixed-dim after:content-[&#39;&#39;] after:w-1 after:h-1 after:bg-primary after:rounded-full after:mt-1 hover:text-primary transition-colors active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined mb-1 text-[24px] stroke-1" style="font-variation-settings: &#39;wght&#39; 300;">auto_stories</span>
+<span class="font-label-caps text-label-caps">Diary</span>
+</a>
+</li>
+<!-- Inactive: Todos -->
+<li>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-outline hover:text-primary transition-colors active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined mb-1 text-[24px]" style="font-variation-settings: &#39;wght&#39; 300;">checklist</span>
+<span class="font-label-caps text-label-caps">Todos</span>
+</a>
+</li>
+<!-- Inactive: Events -->
+<li>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-outline hover:text-primary transition-colors active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined mb-1 text-[24px]" style="font-variation-settings: &#39;wght&#39; 300;">calendar_today</span>
+<span class="font-label-caps text-label-caps">Events</span>
+</a>
+</li>
+<!-- Inactive: Settings -->
+<li>
+<a class="flex flex-col items-center justify-center text-on-surface-variant dark:text-outline hover:text-primary transition-colors active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined mb-1 text-[24px]" style="font-variation-settings: &#39;wght&#39; 300;">settings</span>
+<span class="font-label-caps text-label-caps">Settings</span>
+</a>
+</li>
+</ul>
+</nav>
+<!-- Desktop Sidebar (Hidden on mobile) - Required by strict prompt adherence to avoid border lines and use tonality -->
+<aside class="hidden md:flex fixed left-0 top-0 bottom-0 w-64 bg-surface-variant/30 border-r border-outline-variant/30 flex-col py-10 px-6 gap-8 z-30">
+<!-- Logo spacing -->
+<div class="h-14"></div>
+<nav class="flex flex-col gap-4">
+<a class="flex items-center gap-4 text-primary bg-surface-container rounded-lg px-4 py-3 font-label-caps text-label-caps shadow-sm" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: &#39;wght&#39; 300;">auto_stories</span>
+<span>Diary</span>
+</a>
+<a class="flex items-center gap-4 text-on-surface-variant hover:bg-surface-container/50 rounded-lg px-4 py-3 font-label-caps text-label-caps transition-colors" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: &#39;wght&#39; 300;">checklist</span>
+<span>Todos</span>
+</a>
+<a class="flex items-center gap-4 text-on-surface-variant hover:bg-surface-container/50 rounded-lg px-4 py-3 font-label-caps text-label-caps transition-colors" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: &#39;wght&#39; 300;">calendar_today</span>
+<span>Events</span>
+</a>
+<a class="flex items-center gap-4 text-on-surface-variant hover:bg-surface-container/50 rounded-lg px-4 py-3 font-label-caps text-label-caps transition-colors mt-auto" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: &#39;wght&#39; 300;">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</aside>
+</body></html>

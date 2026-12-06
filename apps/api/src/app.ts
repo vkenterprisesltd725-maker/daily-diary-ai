@@ -1,0 +1,609 @@
+import crypto from 'node:crypto';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import { z } from 'zod';
+import type { AppConfig } from './config/env.js';
+import type {
+  AccessTokenPayload,
+  AppStore,
+  EmailService,
+  GoogleTokenVerifier,
+  OtpCache,
+  OtpDeliveryStatus
+} from './core/types.js';
+import {
+  generateNumericOtp,
+  generateOpaqueToken,
+  hmacOtp,
+  maskAndHashIp,
+  sha256Hex,
+  signAccessToken,
+  verifyAccessToken,
+  verifyOtpHmac
+} from './core/crypto.js';
+
+export interface AppDependencies {
+  config: AppConfig;
+  store: AppStore;
+  cache: OtpCache;
+  emailService: EmailService;
+  googleVerifier: GoogleTokenVerifier;
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    authUser?: AccessTokenPayload;
+  }
+}
+
+const OTP_TTL_SECONDS = 300;
+const REFRESH_TTL_DAYS = 30;
+const MAX_OTP_ATTEMPTS = 5;
+
+export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> {
+  const { config, store, cache, emailService, googleVerifier } = deps;
+  const app = Fastify({ logger: config.NODE_ENV === 'production' });
+
+  await app.register(helmet);
+  await app.register(cors, { origin: true, credentials: true });
+
+  async function requireAuth(req: FastifyRequest, reply: FastifyReply) {
+    const authHeader = req.headers.authorization;
+    if (!authHeader?.startsWith('Bearer ')) {
+      return reply.code(401).send({ error: 'UNAUTHORIZED', message: 'Missing bearer token' });
+    }
+    try {
+      const payload = verifyAccessToken(authHeader.slice(7), config.JWT_ACCESS_SECRET);
+      const user = await store.findUserById(payload.sub);
+      if (!user || user.status === 'SUSPENDED') {
+        return reply.code(403).send({ error: 'ACCOUNT_SUSPENDED', message: 'Account inactive or suspended' });
+      }
+      req.authUser = payload;
+    } catch {
+      return reply.code(401).send({ error: 'INVALID_TOKEN', message: 'Invalid or expired access token' });
+    }
+  }
+
+  async function requireAdmin(req: FastifyRequest, reply: FastifyReply) {
+    await requireAuth(req, reply);
+    if (reply.sent || !req.authUser) return;
+    if (req.authUser.role === 'USER') {
+      return reply.code(403).send({ error: 'FORBIDDEN', message: 'Admin role required' });
+    }
+    if (!req.authUser.mfa) {
+      return reply.code(403).send({ error: 'MFA_REQUIRED', message: 'Admin TOTP MFA verification required' });
+    }
+  }
+
+  async function issueSessionTokens(userId: string, deviceId: string, deviceName: string, ip: string) {
+    const user = await store.findUserById(userId);
+    if (!user) throw new Error('User not found');
+    const refreshToken = generateOpaqueToken(32);
+    const expiresAt = new Date(Date.now() + REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000);
+    const session = await store.createSession({
+      userId: user.id,
+      deviceId,
+      deviceName,
+      refreshTokenHash: sha256Hex(refreshToken),
+      lastIp: maskAndHashIp(ip, config.OTP_HMAC_PEPPER),
+      expiresAt
+    });
+    const accessToken = signAccessToken(
+      { sub: user.id, email: user.email, role: user.role, mfa: user.mfaVerified, sid: session.id },
+      config.JWT_ACCESS_SECRET,
+      900
+    );
+    return { accessToken, refreshToken, expiresInSeconds: 900, user };
+  }
+
+  // Healthcheck
+  app.get('/healthz', async (_req, reply) => {
+    const [dbOk, redisOk] = await Promise.all([store.ping(), cache.ping()]);
+    if (!dbOk || !redisOk) return reply.code(503).send({ status: 'degraded', dbOk, redisOk });
+    return { status: 'ok', db: 'healthy', redis: 'healthy', timestamp: new Date().toISOString() };
+  });
+
+  // Bootstrap config (feature flags + maintenance gate)
+  app.get('/api/v1/config/bootstrap', async () => {
+    const flags = await store.getFlags();
+    return {
+      flags,
+      aiMode: 'OFFLINE_BUNDLED_GEMMA_3_1B',
+      cloudAiEnabled: false
+    };
+  });
+
+  // === AUTH: MAIL OTP REQUEST ===
+  app.post('/api/v1/auth/otp/request', async (req, reply) => {
+    const body = z.object({ email: z.string().email() }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR', details: body.error.flatten() });
+
+    const flags = await store.getFlags();
+    if (!flags.enable_mail_otp) {
+      return reply.code(503).send({ error: 'FEATURE_DISABLED', message: 'Mail OTP temporarily disabled' });
+    }
+
+    const email = body.data.email.trim().toLowerCase();
+    const ipHash = maskAndHashIp(req.ip, config.OTP_HMAC_PEPPER);
+
+    const emailHits = await cache.incrementRateLimit(`otp:email:${email}`, 600);
+    const ipHits = await cache.incrementRateLimit(`otp:ip:${ipHash}`, 3600);
+
+    if (emailHits > 3 || ipHits > 10) {
+      await store.createOtpLog({
+        email,
+        ipHash,
+        purpose: 'LOGIN',
+        deliveryStatus: 'RATE_LIMITED',
+        providerMsgId: null,
+        attempts: 0
+      });
+      return reply.code(429).send({ error: 'RATE_LIMITED', message: 'Too many OTP requests. Try again later.' });
+    }
+
+    const code = generateNumericOtp(6);
+    const log = await store.createOtpLog({
+      email,
+      ipHash,
+      purpose: 'LOGIN',
+      deliveryStatus: 'QUEUED',
+      providerMsgId: null,
+      attempts: 0
+    });
+
+    await cache.setOtp(
+      email,
+      {
+        hmac: hmacOtp(email, code, config.OTP_HMAC_PEPPER),
+        attempts: 0,
+        logId: log.id,
+        expiresAtMs: Date.now() + OTP_TTL_SECONDS * 1000
+      },
+      OTP_TTL_SECONDS
+    );
+
+    try {
+      const { messageId } = await emailService.sendOtp(email, code);
+      await store.updateOtpLog(log.id, { deliveryStatus: 'SENT', providerMsgId: messageId });
+    } catch {
+      await store.updateOtpLog(log.id, { deliveryStatus: 'FAILED' });
+      return reply.code(502).send({ error: 'EMAIL_DELIVERY_FAILED', message: 'Unable to deliver OTP email' });
+    }
+
+    return { sent: true, expiresInSeconds: OTP_TTL_SECONDS };
+  });
+
+  // === AUTH: MAIL OTP VERIFY ===
+  app.post('/api/v1/auth/otp/verify', async (req, reply) => {
+    const body = z
+      .object({
+        email: z.string().email(),
+        otp: z.string().regex(/^\d{6}$/),
+        deviceId: z.string().min(3).max(128),
+        deviceName: z.string().min(1).max(128).default('Android Device')
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR', details: body.error.flatten() });
+
+    const email = body.data.email.trim().toLowerCase();
+    const cached = await cache.getOtp(email);
+    if (!cached) {
+      return reply.code(401).send({ error: 'OTP_EXPIRED', message: 'OTP expired or not requested' });
+    }
+
+    if (cached.attempts >= MAX_OTP_ATTEMPTS) {
+      await cache.deleteOtp(email);
+      await store.updateOtpLog(cached.logId, { deliveryStatus: 'EXPIRED', attempts: cached.attempts });
+      return reply.code(429).send({ error: 'OTP_LOCKED', message: 'Too many wrong attempts. Request a new OTP.' });
+    }
+
+    const ok = verifyOtpHmac(email, body.data.otp, cached.hmac, config.OTP_HMAC_PEPPER);
+    if (!ok) {
+      const nextAttempts = cached.attempts + 1;
+      await cache.setOtp(email, { ...cached, attempts: nextAttempts }, OTP_TTL_SECONDS);
+      await store.updateOtpLog(cached.logId, { attempts: nextAttempts });
+      return reply.code(401).send({
+        error: 'OTP_INVALID',
+        attemptsRemaining: Math.max(0, MAX_OTP_ATTEMPTS - nextAttempts)
+      });
+    }
+
+    await cache.deleteOtp(email);
+    await store.updateOtpLog(cached.logId, {
+      deliveryStatus: 'VERIFIED',
+      verifiedAt: new Date(),
+      attempts: cached.attempts + 1
+    });
+
+    const user = await store.upsertUserOnAuth({ email });
+    if (user.status === 'SUSPENDED') {
+      return reply.code(403).send({ error: 'ACCOUNT_SUSPENDED', message: 'User account is suspended' });
+    }
+
+    const tokens = await issueSessionTokens(user.id, body.data.deviceId, body.data.deviceName, req.ip);
+    return {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      expiresInSeconds: tokens.expiresInSeconds,
+      user: {
+        id: tokens.user.id,
+        email: tokens.user.email,
+        displayName: tokens.user.displayName,
+        role: tokens.user.role,
+        planTier: tokens.user.planTier
+      }
+    };
+  });
+
+  // === AUTH: GOOGLE OIDC SIGN-IN ===
+  app.post('/api/v1/auth/google', async (req, reply) => {
+    const body = z
+      .object({
+        idToken: z.string().min(10),
+        deviceId: z.string().min(3).max(128),
+        deviceName: z.string().min(1).max(128).default('Android Device')
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR', details: body.error.flatten() });
+
+    let verified;
+    try {
+      verified = await googleVerifier.verifyIdToken(body.data.idToken);
+    } catch {
+      return reply.code(401).send({ error: 'INVALID_GOOGLE_TOKEN', message: 'Google ID token verification failed' });
+    }
+
+    if (!verified.emailVerified) {
+      return reply.code(403).send({ error: 'EMAIL_NOT_VERIFIED', message: 'Verified Google email required' });
+    }
+
+    const user = await store.upsertUserOnAuth({
+      email: verified.email,
+      googleSub: verified.sub,
+      displayName: verified.name
+    });
+    if (user.status === 'SUSPENDED') {
+      return reply.code(403).send({ error: 'ACCOUNT_SUSPENDED', message: 'User account is suspended' });
+    }
+
+    const tokens = await issueSessionTokens(user.id, body.data.deviceId, body.data.deviceName, req.ip);
+    return {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      expiresInSeconds: tokens.expiresInSeconds,
+      user: {
+        id: tokens.user.id,
+        email: tokens.user.email,
+        displayName: tokens.user.displayName,
+        role: tokens.user.role,
+        planTier: tokens.user.planTier
+      }
+    };
+  });
+
+  // === AUTH: ROTATING REFRESH TOKEN (WITH REPLAY REVOCATION) ===
+  app.post('/api/v1/auth/refresh', async (req, reply) => {
+    const body = z.object({ refreshToken: z.string().min(16) }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR' });
+
+    const hash = sha256Hex(body.data.refreshToken);
+    const session = await store.findSessionByTokenHash(hash);
+    if (!session) {
+      return reply.code(401).send({ error: 'INVALID_REFRESH_TOKEN' });
+    }
+
+    // Replay detection: a rotated/revoked refresh token was presented again -> revoke all user sessions
+    if (session.revokedAt) {
+      await store.revokeAllUserSessions(session.userId);
+      return reply.code(401).send({ error: 'TOKEN_REUSE_DETECTED', message: 'All sessions revoked for safety' });
+    }
+
+    if (session.expiresAt.getTime() <= Date.now()) {
+      await store.revokeSession(session.id);
+      return reply.code(401).send({ error: 'REFRESH_EXPIRED' });
+    }
+
+    const user = await store.findUserById(session.userId);
+    if (!user || user.status === 'SUSPENDED') {
+      return reply.code(403).send({ error: 'ACCOUNT_SUSPENDED' });
+    }
+
+    await store.revokeSession(session.id);
+    const rotated = await issueSessionTokens(user.id, session.deviceId, session.deviceName, req.ip);
+    return {
+      accessToken: rotated.accessToken,
+      refreshToken: rotated.refreshToken,
+      expiresInSeconds: rotated.expiresInSeconds
+    };
+  });
+
+  app.post('/api/v1/auth/logout', { preHandler: requireAuth }, async (req, reply) => {
+    if (req.authUser) {
+      await store.revokeSession(req.authUser.sid);
+    }
+    return reply.send({ loggedOut: true });
+  });
+
+  // === ZERO-KNOWLEDGE VAULT HEADER & DEVICE MIGRATION ===
+  app.get('/api/v1/vault/header', { preHandler: requireAuth }, async (req, reply) => {
+    const header = await store.getVaultHeader(req.authUser!.sub);
+    if (!header) return reply.code(404).send({ error: 'VAULT_NOT_INITIALIZED' });
+    return header;
+  });
+
+  app.put('/api/v1/vault/header', { preHandler: requireAuth }, async (req, reply) => {
+    const body = z
+      .object({
+        wrappedDek: z.string().min(16).max(4096),
+        kdfSalt: z.string().min(8).max(512),
+        kdfAlgorithm: z.enum(['Argon2id']).default('Argon2id'),
+        keyVersion: z.number().int().positive().default(1)
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR', details: body.error.flatten() });
+
+    const saved = await store.upsertVaultHeader(req.authUser!.sub, body.data);
+    return saved;
+  });
+
+  app.post('/api/v1/vault/migration-token', { preHandler: requireAuth }, async (req, reply) => {
+    const body = z.object({ ecdhPublicKey: z.string().min(16).max(2048) }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR' });
+
+    const pairingToken = generateOpaqueToken(18);
+    await cache.setMigrationToken(
+      pairingToken,
+      {
+        userId: req.authUser!.sub,
+        ecdhPublicKey: body.data.ecdhPublicKey,
+        expiresAtMs: Date.now() + 180_000
+      },
+      180
+    );
+    return { pairingToken, expiresInSeconds: 180 };
+  });
+
+  app.post('/api/v1/vault/migration-claim', { preHandler: requireAuth }, async (req, reply) => {
+    const body = z.object({ pairingToken: z.string().min(8) }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR' });
+
+    const entry = await cache.consumeMigrationToken(body.data.pairingToken);
+    if (!entry || entry.userId !== req.authUser!.sub) {
+      return reply.code(404).send({ error: 'MIGRATION_TOKEN_INVALID' });
+    }
+    return { ecdhPublicKey: entry.ecdhPublicKey };
+  });
+
+  // === USER FEEDBACK: BUG REPORTS & REVIEWS ===
+  app.post('/api/v1/feedback/bugs', { preHandler: requireAuth }, async (req, reply) => {
+    const body = z
+      .object({
+        category: z.string().min(2).max(64),
+        severity: z.enum(['LOW', 'MEDIUM', 'CRITICAL']).default('MEDIUM'),
+        description: z.string().min(5).max(2000),
+        appVersion: z.string().max(32).optional(),
+        deviceMetaJson: z.record(z.unknown()).optional()
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR', details: body.error.flatten() });
+
+    const created = await store.createBugReport({
+      userId: req.authUser!.sub,
+      category: body.data.category,
+      severity: body.data.severity,
+      description: body.data.description,
+      appVersion: body.data.appVersion ?? null,
+      deviceMetaJson: body.data.deviceMetaJson ?? null
+    });
+    return reply.code(201).send(created);
+  });
+
+  app.post('/api/v1/feedback/reviews', { preHandler: requireAuth }, async (req, reply) => {
+    const body = z
+      .object({
+        stars: z.number().int().min(1).max(5),
+        feedbackType: z.enum(['REVIEW', 'SUGGESTION']),
+        message: z.string().min(3).max(2000)
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR', details: body.error.flatten() });
+
+    const created = await store.createReview({
+      userId: req.authUser!.sub,
+      stars: body.data.stars,
+      feedbackType: body.data.feedbackType,
+      message: body.data.message
+    });
+    return reply.code(201).send(created);
+  });
+
+  // === ADMIN LOGIN (EMAIL + ADMIN_BOOTSTRAP_KEY FOR ZERO-FRICTION SECURE SESSION) ===
+  app.post('/api/v1/admin/session', async (req, reply) => {
+    const body = z.object({ email: z.string().email(), adminKey: z.string().min(8) }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR' });
+
+    const provided = Buffer.from(body.data.adminKey);
+    const expected = Buffer.from(config.ADMIN_BOOTSTRAP_KEY);
+    if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {
+      return reply.code(401).send({ error: 'INVALID_ADMIN_KEY' });
+    }
+
+    const user = await store.findUserByEmail(body.data.email);
+    if (!user || user.role === 'USER' || user.status !== 'ACTIVE') {
+      return reply.code(403).send({ error: 'FORBIDDEN', message: 'Active admin user not found' });
+    }
+
+    await store.createAdminAudit({
+      adminId: user.id,
+      action: 'ADMIN_LOGIN',
+      targetType: 'SESSION',
+      targetId: user.id,
+      diffJson: { method: 'ADMIN_KEY' },
+      ipAddress: maskAndHashIp(req.ip, config.OTP_HMAC_PEPPER)
+    });
+
+    const token = signAccessToken(
+      { sub: user.id, email: user.email, role: user.role, mfa: true, sid: `adm-${crypto.randomUUID()}` },
+      config.JWT_ACCESS_SECRET,
+      43200
+    );
+    return { adminToken: token, email: user.email, role: user.role };
+  });
+
+  // === ADMIN PANEL APIs (RBAC + MFA PROTECTED + AUDIT TRAIL) ===
+  app.get('/api/v1/admin/auth-analytics', { preHandler: requireAdmin }, async () => {
+    const [users, otps] = await Promise.all([store.listUsers(), store.listOtpLogs()]);
+    const verified = otps.filter((o) => o.deliveryStatus === 'VERIFIED').length;
+    const rateLimited = otps.filter((o) => o.deliveryStatus === 'RATE_LIMITED').length;
+    const failedOrExpired = otps.filter((o) => o.deliveryStatus === 'FAILED' || o.deliveryStatus === 'EXPIRED').length;
+    const googleLinked = users.filter((u) => Boolean(u.googleSub)).length;
+    const sessionCounts = await Promise.all(users.map((u) => store.countActiveSessionsByUser(u.id)));
+    const activeSessions = sessionCounts.reduce((a, b) => a + b, 0);
+
+    return {
+      totalUsers: users.length,
+      googleLinkedUsers: googleLinked,
+      mailOnlyUsers: users.length - googleLinked,
+      activeSessions,
+      otpDispatched: otps.length,
+      otpVerified: verified,
+      otpRateLimited: rateLimited,
+      otpFailedOrExpired: failedOrExpired,
+      otpSuccessRatePct: otps.length > 0 ? Math.round((verified / otps.length) * 1000) / 10 : 100
+    };
+  });
+
+  app.get('/api/v1/admin/overview', { preHandler: requireAdmin }, async () => {
+    const [users, otps, bugs, reviews, flags] = await Promise.all([
+      store.listUsers(),
+      store.listOtpLogs(),
+      store.listBugReports(),
+      store.listReviews(),
+      store.getFlags()
+    ]);
+    return {
+      totalUsers: users.length,
+      activeUsers: users.filter((u) => u.status === 'ACTIVE').length,
+      otpTotal: otps.length,
+      otpVerified: otps.filter((o) => o.deliveryStatus === 'VERIFIED').length,
+      openBugs: bugs.filter((b) => b.status === 'OPEN').length,
+      totalReviews: reviews.length,
+      flags
+    };
+  });
+
+  app.get('/api/v1/admin/users', { preHandler: requireAdmin }, async (req) => {
+    const q = (req.query as { q?: string }).q;
+    const users = await store.listUsers(q);
+    return Promise.all(
+      users.map(async (u) => ({
+        ...u,
+        activeDevices: await store.countActiveSessionsByUser(u.id)
+      }))
+    );
+  });
+
+  app.patch('/api/v1/admin/users/:id', { preHandler: requireAdmin }, async (req, reply) => {
+    const params = z.object({ id: z.string().min(1) }).parse(req.params);
+    const body = z
+      .object({
+        status: z.enum(['ACTIVE', 'SUSPENDED']).optional(),
+        planTier: z.enum(['FREE', 'PRO']).optional()
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR' });
+
+    const existing = await store.findUserById(params.id);
+    if (!existing) return reply.code(404).send({ error: 'USER_NOT_FOUND' });
+
+    const updated = await store.updateUser(params.id, body.data);
+    if (body.data.status === 'SUSPENDED') {
+      await store.revokeAllUserSessions(params.id);
+    }
+
+    await store.createAdminAudit({
+      adminId: req.authUser!.sub,
+      action: 'USER_UPDATED',
+      targetType: 'USER',
+      targetId: params.id,
+      diffJson: body.data,
+      ipAddress: maskAndHashIp(req.ip, config.OTP_HMAC_PEPPER)
+    });
+    return updated;
+  });
+
+  app.post('/api/v1/admin/users/:id/revoke-sessions', { preHandler: requireAdmin }, async (req) => {
+    const params = z.object({ id: z.string().min(1) }).parse(req.params);
+    const count = await store.revokeAllUserSessions(params.id);
+    await store.createAdminAudit({
+      adminId: req.authUser!.sub,
+      action: 'SESSIONS_REVOKED',
+      targetType: 'USER',
+      targetId: params.id,
+      diffJson: { revokedCount: count },
+      ipAddress: maskAndHashIp(req.ip, config.OTP_HMAC_PEPPER)
+    });
+    return { revokedCount: count };
+  });
+
+  app.get('/api/v1/admin/otp-logs', { preHandler: requireAdmin }, async (req) => {
+    const status = (req.query as { status?: OtpDeliveryStatus }).status;
+    return store.listOtpLogs(status);
+  });
+
+  app.get('/api/v1/admin/flags', { preHandler: requireAdmin }, async () => store.getFlags());
+
+  app.put('/api/v1/admin/flags', { preHandler: requireAdmin }, async (req, reply) => {
+    const body = z
+      .object({
+        enable_ai_offline_gemma: z.boolean().optional(),
+        enable_gdrive_sync: z.boolean().optional(),
+        enable_whatsapp_wish: z.boolean().optional(),
+        enable_mail_otp: z.boolean().optional(),
+        maintenance_mode: z.boolean().optional(),
+        min_android_version_code: z.number().int().positive().optional()
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR' });
+
+    const updated = await store.updateFlags(body.data, req.authUser!.sub);
+    await store.createAdminAudit({
+      adminId: req.authUser!.sub,
+      action: 'FLAGS_UPDATED',
+      targetType: 'SYSTEM_CONFIG',
+      targetId: 'bootstrap_flags',
+      diffJson: body.data,
+      ipAddress: maskAndHashIp(req.ip, config.OTP_HMAC_PEPPER)
+    });
+    return updated;
+  });
+
+  app.get('/api/v1/admin/feedback', { preHandler: requireAdmin }, async () => {
+    const [bugReports, reviews] = await Promise.all([store.listBugReports(), store.listReviews()]);
+    return { bugReports, reviews };
+  });
+
+  app.patch('/api/v1/admin/feedback/bugs/:id', { preHandler: requireAdmin }, async (req, reply) => {
+    const params = z.object({ id: z.string().min(1) }).parse(req.params);
+    const body = z.object({ status: z.enum(['OPEN', 'TRIAGED', 'RESOLVED']) }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR' });
+
+    const updated = await store.updateBugStatus(params.id, body.data.status);
+    if (!updated) return reply.code(404).send({ error: 'BUG_NOT_FOUND' });
+
+    await store.createAdminAudit({
+      adminId: req.authUser!.sub,
+      action: 'BUG_STATUS_UPDATED',
+      targetType: 'BUG_REPORT',
+      targetId: params.id,
+      diffJson: { status: body.data.status },
+      ipAddress: maskAndHashIp(req.ip, config.OTP_HMAC_PEPPER)
+    });
+    return updated;
+  });
+
+  app.get('/api/v1/admin/audit', { preHandler: requireAdmin }, async () => store.listAdminAudits());
+
+  return app;
+}

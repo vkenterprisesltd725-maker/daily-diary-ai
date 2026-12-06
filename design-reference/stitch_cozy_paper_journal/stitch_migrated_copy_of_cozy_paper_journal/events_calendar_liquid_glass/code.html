@@ -1,0 +1,316 @@
+<!DOCTYPE html><html class="light" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Reflections - Calendar</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com" rel="preconnect">
+<link crossorigin href="https://fonts.gstatic.com" rel="preconnect">
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..800;1,400..800&amp;family=Hanken+Grotesk:ital,wght@0,100..900;1,100..900&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-error": "#ffffff",
+                        "on-secondary": "#ffffff",
+                        "surface-variant": "#e7e1de",
+                        "secondary": "#6a5d45",
+                        "surface-container-highest": "#e7e1de",
+                        "surface-tint": "#6c5c44",
+                        "on-tertiary-fixed-variant": "#414756",
+                        "on-primary-fixed-variant": "#53452e",
+                        "tertiary-fixed": "#dde2f6",
+                        "on-primary-fixed": "#251a07",
+                        "background": "#fef8f4",
+                        "on-primary-container": "#d5c0a3",
+                        "on-tertiary-container": "#bdc2d5",
+                        "inverse-surface": "#32302e",
+                        "secondary-container": "#f0ddbf",
+                        "error-container": "#ffdad6",
+                        "error": "#ba1a1a",
+                        "on-tertiary-fixed": "#151b29",
+                        "on-secondary-fixed": "#241a07",
+                        "surface-container": "#f3ede9",
+                        "surface-bright": "#fef8f4",
+                        "outline-variant": "#cfc5b9",
+                        "surface-container-low": "#f9f2ef",
+                        "on-tertiary": "#ffffff",
+                        "on-primary": "#ffffff",
+                        "on-secondary-fixed-variant": "#51452f",
+                        "outline": "#7e766c",
+                        "surface-container-high": "#ede7e3",
+                        "tertiary-container": "#4a5060",
+                        "inverse-primary": "#d9c3a6",
+                        "secondary-fixed-dim": "#d6c4a7",
+                        "on-error-container": "#93000a",
+                        "primary-container": "#5d4e37",
+                        "tertiary": "#333948",
+                        "on-secondary-container": "#6f6149",
+                        "surface-container-lowest": "#ffffff",
+                        "on-surface-variant": "#4c463d",
+                        "tertiary-fixed-dim": "#c0c6d9",
+                        "on-surface": "#1d1b19",
+                        "primary-fixed": "#f6dfc1",
+                        "secondary-fixed": "#f3e0c2",
+                        "surface": "#fef8f4",
+                        "primary-fixed-dim": "#d9c3a6",
+                        "on-background": "#1d1b19",
+                        "surface-dim": "#dfd9d5",
+                        "primary": "#453722",
+                        "inverse-on-surface": "#f6f0ec"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "1rem",
+                        "lg": "2rem",
+                        "xl": "3rem",
+                        "full": "9999px"
+                    },
+                    "spacing": {
+                        "section-margin": "64px",
+                        "element-gap": "16px",
+                        "unit": "8px",
+                        "container-padding": "24px"
+                    },
+                    "fontFamily": {
+                        "headline-lg": ["EB Garamond"],
+                        "headline-lg-mobile": ["EB Garamond"],
+                        "label-sm": ["Hanken Grotesk"],
+                        "headline-xl": ["EB Garamond"],
+                        "body-md": ["Hanken Grotesk"]
+                    },
+                    "fontSize": {
+                        "headline-lg": ["32px", { "lineHeight": "1.2", "fontWeight": "500" }],
+                        "headline-lg-mobile": ["28px", { "lineHeight": "1.2", "fontWeight": "500" }],
+                        "label-sm": ["12px", { "lineHeight": "1.0", "letterSpacing": "0.05em", "fontWeight": "600" }],
+                        "headline-xl": ["48px", { "lineHeight": "1.1", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+                        "body-md": ["16px", { "lineHeight": "1.6", "fontWeight": "400" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style data-stitch-css-vh="7d43ded977640cec===
+        body {
+            /* Liquid glass atmospheric background */
+            background: linear-gradient(135deg, #fef8f4 0%, #f6e6d8 50%, #f3ede9 100%);
+            background-attachment: fixed;
+            min-height: max(884px, 100dvh);
+        }
+        
+        /* Material symbols thin stroke approximation */
+        .material-symbols-outlined {
+            font-variation-settings: &#39;FILL&#39; 0, &#39;wght&#39; 300, &#39;GRAD&#39; 0, &#39;opsz&#39; 24;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.4);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 8px 32px rgba(69, 55, 34, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+        }
+
+        .glass-highlight {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 4px 12px rgba(69, 55, 34, 0.05), inset 0 1px 0 rgba(255, 255, 255, 1);
+        }
+    ">
+        body {
+            /* Liquid glass atmospheric background */
+            background: linear-gradient(135deg, #fef8f4 0%, #f6e6d8 50%, #f3ede9 100%);
+            background-attachment: fixed;
+            min-height: max(884px, 884px);
+        }
+        
+        /* Material symbols thin stroke approximation */
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.4);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 8px 32px rgba(69, 55, 34, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+        }
+
+        .glass-highlight {
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 4px 12px rgba(69, 55, 34, 0.05), inset 0 1px 0 rgba(255, 255, 255, 1);
+        }
+    </style>
+</head>
+<body class="text-on-surface font-body-md min-h-[884px] relative pb-32" data-stitch-vh="min-h-[884px]===min-h-screen">
+<!-- TopAppBar from JSON -->
+<header class="w-full top-0 sticky bg-white/50 backdrop-blur-xl border-b border-white/60 shadow-sm z-40">
+<div class="flex justify-between items-center px-container-padding py-unit max-w-[720px] mx-auto">
+<button aria-label="Menu" class="text-on-surface-variant hover:opacity-80 transition-opacity active:scale-95 transition-transform">
+<span class="material-symbols-outlined">menu</span>
+</button>
+<h1 class="font-headline-lg text-[24px] text-primary">Reflections</h1>
+<button aria-label="Search" class="text-on-surface-variant hover:opacity-80 transition-opacity active:scale-95 transition-transform">
+<span class="material-symbols-outlined">search</span>
+</button>
+</div>
+</header>
+<main class="max-w-[720px] mx-auto px-container-padding pt-section-margin">
+<!-- Header / Controls -->
+<div class="flex justify-between items-end mb-8">
+<div>
+<h2 class="font-headline-lg-mobile md:font-headline-lg text-headline-lg-mobile md:text-headline-lg text-primary">Calendar</h2>
+<p class="font-body-md text-body-md text-on-surface-variant mt-2">October 2023</p>
+</div>
+<div class="flex gap-4">
+<button aria-label="Previous Month" class="w-10 h-10 rounded-full glass-panel flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined">chevron_left</span>
+</button>
+<button aria-label="Next Month" class="w-10 h-10 rounded-full glass-panel flex items-center justify-center text-on-surface-variant hover:text-primary transition-colors">
+<span class="material-symbols-outlined">chevron_right</span>
+</button>
+</div>
+</div>
+<!-- Monthly Grid (Bento/Minimalist style) -->
+<div class="glass-panel rounded-lg p-6 mb-section-margin">
+<div class="grid grid-cols-7 gap-2 mb-4 text-center">
+<div class="font-label-sm text-label-sm text-on-surface-variant uppercase">S</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant uppercase">M</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant uppercase">T</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant uppercase">W</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant uppercase">T</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant uppercase">F</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant uppercase">S</div>
+</div>
+<div class="grid grid-cols-7 gap-y-4 gap-x-2 text-center font-body-md text-body-md">
+<!-- Empty days -->
+<div class="text-outline-variant py-2"></div>
+<div class="text-outline-variant py-2"></div>
+<!-- Days -->
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">1</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">2</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">3</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">4</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">5</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">6</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">7</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30 relative flex items-center justify-center">
+<span>8</span>
+<div class="absolute bottom-1 w-1 h-1 bg-tertiary-container rounded-full"></div>
+</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">9</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">10</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">11</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">12</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30 relative flex items-center justify-center">
+<span>13</span>
+<div class="absolute bottom-1 w-1 h-1 bg-secondary rounded-full"></div>
+</div>
+<!-- Today -->
+<div class="text-primary font-bold cursor-pointer relative py-2 rounded-full glass-highlight flex items-center justify-center">
+<span>14</span>
+<div class="absolute top-1 right-2 w-1.5 h-1.5 bg-primary rounded-full"></div>
+</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">15</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">16</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30 relative flex items-center justify-center">
+<span>17</span>
+<div class="absolute bottom-1 w-1 h-1 bg-tertiary-container rounded-full"></div>
+</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">18</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">19</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">20</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">21</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">22</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">23</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">24</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">25</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">26</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">27</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">28</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">29</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">30</div>
+<div class="text-on-surface cursor-pointer hover:text-primary transition-colors py-2 rounded-full hover:bg-white/30">31</div>
+</div>
+</div>
+<!-- Upcoming Events List -->
+<div>
+<div class="flex justify-between items-center border-b border-surface-variant/50 pb-2 mb-6">
+<h3 class="font-headline-lg text-[24px] text-primary">Upcoming</h3>
+<button class="font-label-sm text-label-sm uppercase text-secondary hover:text-primary transition-colors flex items-center gap-1 bg-white/30 backdrop-blur px-3 py-1.5 rounded-full border border-white/50 shadow-sm">
+                     ADD <span class="material-symbols-outlined text-[16px]">add</span>
+</button>
+</div>
+<div class="flex flex-col gap-element-gap">
+<!-- Event Card 1 -->
+<div class="glass-panel rounded-lg p-5 relative overflow-hidden group hover:bg-white/50 transition-colors">
+<!-- Color Accent Strip -->
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-tertiary-container opacity-80 mix-blend-multiply"></div>
+<div class="flex gap-4">
+<div class="flex flex-col items-center justify-center min-w-[50px] border-r border-outline-variant/30 pr-4">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest">Oct</span>
+<span class="font-headline-lg text-[24px] text-primary">14</span>
+</div>
+<div class="flex-1">
+<h4 class="font-headline-lg text-[20px] text-primary mb-1">Morning Reflection Retreat</h4>
+<p class="font-body-md text-on-surface-variant text-[14px] flex items-center gap-1.5 opacity-90">
+<span class="material-symbols-outlined text-[16px]">schedule</span> 9:00 AM - 12:00 PM
+                            </p>
+<p class="font-body-md text-on-surface-variant text-[14px] flex items-center gap-1.5 mt-1 opacity-90">
+<span class="material-symbols-outlined text-[16px]">location_on</span> Community Garden
+                            </p>
+</div>
+</div>
+</div>
+<!-- Event Card 2 -->
+<div class="glass-panel rounded-lg p-5 relative overflow-hidden group hover:bg-white/50 transition-colors">
+<!-- Color Accent Strip -->
+<div class="absolute left-0 top-0 bottom-0 w-1.5 bg-secondary opacity-80 mix-blend-multiply"></div>
+<div class="flex gap-4">
+<div class="flex flex-col items-center justify-center min-w-[50px] border-r border-outline-variant/30 pr-4">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-widest">Oct</span>
+<span class="font-headline-lg text-[24px] text-primary">17</span>
+</div>
+<div class="flex-1">
+<h4 class="font-headline-lg text-[20px] text-primary mb-1">Book Club: &#34;Slow Living&#34;</h4>
+<p class="font-body-md text-on-surface-variant text-[14px] flex items-center gap-1.5 opacity-90">
+<span class="material-symbols-outlined text-[16px]">schedule</span> 7:00 PM - 8:30 PM
+                            </p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- BottomNavBar from JSON -->
+<nav class="fixed bottom-0 w-full z-50 bg-white/60 backdrop-blur-2xl border-t border-white/60 shadow-[0px_-8px_32px_rgba(69,55,34,0.05)] md:hidden">
+<div class="flex justify-around items-center px-container-padding pb-6 pt-3">
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary transition-colors active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined mb-1">auto_stories</span>
+<span class="font-label-sm text-label-sm uppercase">Diary</span>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary transition-colors active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined mb-1">checklist</span>
+<span class="font-label-sm text-label-sm uppercase">Todos</span>
+</a>
+<!-- Active State: Events -->
+<a class="flex flex-col items-center justify-center text-primary relative active:scale-90 duration-200" href="#">
+<div class="absolute -top-1 w-12 h-12 bg-white/80 rounded-full blur-md -z-10"></div>
+<span class="material-symbols-outlined mb-1">calendar_today</span>
+<span class="font-label-sm text-label-sm uppercase">Events</span>
+<div class="absolute -bottom-2 w-1 h-1 bg-primary rounded-full"></div>
+</a>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary transition-colors active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined mb-1">settings</span>
+<span class="font-label-sm text-label-sm uppercase">Settings</span>
+</a>
+</div>
+</nav>
+</body></html>

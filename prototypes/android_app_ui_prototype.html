@@ -1,0 +1,1516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Daily Diary AI — Cozy Paper Journal Prototype (Full Feature Suite)</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .font-serif-display { font-family: Georgia, 'Times New Roman', serif; }
+    .font-hand { font-family: 'Segoe Script', 'Brush Script MT', Georgia, serif; font-style: italic; }
+
+    .fluid-wrap { position: relative; overflow: hidden; }
+    .fluid-blob-1 {
+      position: absolute; width: 280px; height: 280px; border-radius: 9999px;
+      background: rgba(246, 223, 193, 0.72); filter: blur(48px);
+      top: -60px; left: -60px; pointer-events: none; z-index: 0;
+    }
+    .fluid-blob-2 {
+      position: absolute; width: 280px; height: 280px; border-radius: 9999px;
+      background: rgba(221, 226, 246, 0.75); filter: blur(48px);
+      bottom: 30px; right: -60px; pointer-events: none; z-index: 0;
+    }
+    .dark-blobs .fluid-blob-1 { background: rgba(93, 78, 55, 0.35); }
+    .dark-blobs .fluid-blob-2 { background: rgba(51, 57, 72, 0.45); }
+    .citrus-blobs .fluid-blob-1 { background: rgba(255, 107, 53, 0.16); }
+    .citrus-blobs .fluid-blob-2 { background: rgba(6, 214, 160, 0.18); }
+
+    .glass-light {
+      background: rgba(254, 248, 244, 0.68);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      box-shadow: 0 8px 28px rgba(108, 92, 68, 0.09);
+    }
+    .glass-dark {
+      background: rgba(45, 42, 39, 0.72);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    }
+
+    .notebook-gutter { border-left: 2px solid rgba(126, 118, 108, 0.22); position: relative; }
+    .notebook-gutter::after {
+      content: ''; position: absolute; left: 16px; top: 0; bottom: 0; width: 1px;
+      background-color: rgba(186, 26, 26, 0.24);
+    }
+    .citrus-gutter::after { background-color: rgba(255, 107, 53, 0.35); }
+
+    .notebook-lines-light {
+      background-image: repeating-linear-gradient(transparent, transparent 27px, rgba(126,118,108,0.13) 27px, rgba(126,118,108,0.13) 28px);
+      line-height: 28px;
+    }
+    .notebook-lines-dark {
+      background-image: repeating-linear-gradient(transparent, transparent 27px, rgba(255,255,255,0.08) 27px, rgba(255,255,255,0.08) 28px);
+      line-height: 28px;
+    }
+    .ribbon-bookmark { clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 82%, 0 100%); }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-h-screen p-3 sm:p-5">
+
+  <!-- Bespoke Cozy Paper Duotone SVG Icon Sprite (Zero Emojis) -->
+  <svg xmlns="http://www.w3.org/2000/svg" class="hidden">
+    <symbol id="ic-diary" viewBox="0 0 24 24" fill="none">
+      <path d="M4 5.5C4 4.4 4.9 3.5 6 3.5H11.5C11.8 3.5 12 3.7 12 4V19.5C12 19.5 9.8 18.5 6 18.5C4.9 18.5 4 19.2 4 19.8V5.5Z" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+      <path d="M20 5.5C20 4.4 19.1 3.5 18 3.5H12.5C12.2 3.5 12 3.7 12 4V19.5C12 19.5 14.2 18.5 18 18.5C19.1 18.5 20 19.2 20 19.8V5.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+      <path d="M15.5 3.5V9.5L17 8.3L18.5 9.5V3.5" fill="#BA1A1A" fill-opacity="0.82"/>
+    </symbol>
+    <symbol id="ic-todos" viewBox="0 0 24 24" fill="none">
+      <rect x="4" y="4" width="16" height="16" rx="4.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M8.5 10L10.2 11.7L13.5 8.4" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M8.5 15.2H15.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-events" viewBox="0 0 24 24" fill="none">
+      <rect x="3.5" y="5" width="17" height="15.5" rx="4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M3.5 9.5H20.5" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M8 3.2V6.5M16 3.2V6.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+      <circle cx="12" cy="14.8" r="2" fill="#BA1A1A" fill-opacity="0.82"/>
+    </symbol>
+    <symbol id="ic-profile" viewBox="0 0 24 24" fill="none">
+      <circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75"/>
+      <circle cx="12" cy="9.5" r="2.8" stroke="currentColor" stroke-width="1.7"/>
+      <path d="M7.2 17.6C8.3 15.6 10 14.7 12 14.7C14 14.7 15.7 15.6 16.8 17.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-edit" viewBox="0 0 24 24" fill="none">
+      <path d="M4.5 19.5L8.2 18.6L18.2 8.6C19 7.8 19 6.6 18.2 5.8C17.4 5 16.2 5 15.4 5.8L5.4 15.8L4.5 19.5Z" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+      <path d="M13.6 7.6L16.4 10.4" stroke="currentColor" stroke-width="1.7"/>
+    </symbol>
+    <symbol id="ic-back" viewBox="0 0 24 24" fill="none">
+      <path d="M15 6L9 12L15 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ic-lock" viewBox="0 0 24 24" fill="none">
+      <path d="M12 3L19 6V11.5C19 16 16 19.6 12 21C8 19.6 5 16 5 11.5V6L12 3Z" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+      <rect x="9.2" y="11" width="5.6" height="4.6" rx="1.4" fill="currentColor"/>
+      <path d="M10.3 11V9.5C10.3 8.56 11.06 7.8 12 7.8C12.94 7.8 13.7 8.56 13.7 9.5V11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-search" viewBox="0 0 24 24" fill="none">
+      <circle cx="11" cy="11" r="6.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M16 16L20 20" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-ai" viewBox="0 0 24 24" fill="none">
+      <path d="M11 3C11.9 7.5 13.5 9.1 18 10C13.5 10.9 11.9 12.5 11 17C10.1 12.5 8.5 10.9 4 10C8.5 9.1 10.1 7.5 11 3Z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M18.5 14.5C18.9 16.4 19.6 17.1 21.5 17.5C19.6 17.9 18.9 18.6 18.5 20.5C18.1 18.6 17.4 17.9 15.5 17.5C17.4 17.1 18.1 16.4 18.5 14.5Z" fill="currentColor"/>
+    </symbol>
+    <symbol id="ic-bot" viewBox="0 0 24 24" fill="none">
+      <rect x="4.5" y="7" width="15" height="11.5" rx="4" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M12 3.5V7M9 12.2H9.1M15 12.2H15.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      <path d="M9.5 15.2C10.3 15.9 13.7 15.9 14.5 15.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      <circle cx="12" cy="3.2" r="1.3" fill="#BA1A1A"/>
+    </symbol>
+    <symbol id="ic-recap" viewBox="0 0 24 24" fill="none">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M7 15.5L10.5 11.5L13.5 13.8L17 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="17" cy="9" r="1.4" fill="#BA1A1A"/>
+    </symbol>
+    <symbol id="ic-people" viewBox="0 0 24 24" fill="none">
+      <circle cx="9.5" cy="8.5" r="3" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.7"/>
+      <path d="M4.5 18.2C5.2 15.5 7.2 14.2 9.5 14.2C11.8 14.2 13.8 15.5 14.5 18.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+      <circle cx="16.5" cy="9.5" r="2.2" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M16 14.5C17.8 14.7 19.2 15.8 19.8 17.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-photo" viewBox="0 0 24 24" fill="none">
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.7"/>
+      <circle cx="9" cy="9.5" r="1.4" fill="currentColor"/>
+      <path d="M5.5 16.5L10 12.2L13.2 15L15.8 12.6L18.5 16.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ic-cloud" viewBox="0 0 24 24" fill="none">
+      <path d="M7.5 18H17C19.2 18 20.8 16.4 20.8 14.3C20.8 12.4 19.4 10.9 17.5 10.6C16.9 7.7 14.4 5.8 11.5 5.8C8.3 5.8 5.7 8.3 5.6 11.4C4.1 11.9 3.2 13.3 3.2 14.9C3.2 16.7 4.7 18 7.5 18Z" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="M12 10.5V15.2M12 10.5L10 12.4M12 10.5L14 12.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ic-settings" viewBox="0 0 24 24" fill="none">
+      <circle cx="12" cy="12" r="3.2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M12 3.5V5.6M12 18.4V20.5M4.6 7.8L6.4 8.8M17.6 15.2L19.4 16.2M4.6 16.2L6.4 15.2M17.6 8.8L19.4 7.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <circle cx="12" cy="12" r="6.8" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3.2 2.4"/>
+    </symbol>
+    <symbol id="ic-sound" viewBox="0 0 24 24" fill="none">
+      <path d="M5 9.5H8.8L13.5 5.5V18.5L8.8 14.5H5C4.4 14.5 4 14.1 4 13.5V10.5C4 9.9 4.4 9.5 5 9.5Z" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="M16.5 8.8C17.6 9.8 18.2 10.9 18.2 12C18.2 13.1 17.6 14.2 16.5 15.2M19 6.5C20.7 8 21.5 9.9 21.5 12C21.5 14.1 20.7 16 19 17.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-keyboard" viewBox="0 0 24 24" fill="none">
+      <rect x="3" y="6" width="18" height="12" rx="3" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.7"/>
+      <path d="M6.5 10H8M10.5 10H12M14.5 10H16M7 14H17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-privacy" viewBox="0 0 24 24" fill="none">
+      <path d="M6 4H14.5L18.5 8V20H6V4Z" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+      <path d="M9.5 13H14.5M9.5 16H13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      <circle cx="12" cy="9.5" r="1.5" fill="#BA1A1A" fill-opacity="0.8"/>
+    </symbol>
+    <symbol id="ic-bug" viewBox="0 0 24 24" fill="none">
+      <rect x="8" y="8" width="8" height="10" rx="4" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.7"/>
+      <path d="M9.5 7.8C9.5 6.3 10.6 5.2 12 5.2C13.4 5.2 14.5 6.3 14.5 7.8M5 10.5H8M16 10.5H19M4.5 14.5H8M16 14.5H19M6 18.5L8.5 16.8M18 18.5L15.5 16.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-star" viewBox="0 0 24 24" fill="none">
+      <path d="M12 4L14.4 9L19.8 9.7L15.8 13.5L16.8 18.9L12 16.3L7.2 18.9L8.2 13.5L4.2 9.7L9.6 9L12 4Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ic-format" viewBox="0 0 24 24" fill="none">
+      <path d="M5 6.5H15M10 6.5V18.5M14.5 11.5H20M17.2 11.5V18.5" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-qr" viewBox="0 0 24 24" fill="none">
+      <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.7"/>
+      <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.7"/>
+      <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" stroke="currentColor" stroke-width="1.7"/>
+      <path d="M14 14H17V17H14V14ZM17.5 17.5H20V20H17.5V17.5ZM14 19.5H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-birthday" viewBox="0 0 24 24" fill="none">
+      <rect x="4" y="11" width="16" height="9" rx="2.5" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.7"/>
+      <path d="M4 14.5H20M12 11V20" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M12 7.5C10.5 7.5 9.5 6.4 9.5 5.2C9.5 4.2 10.3 3.5 11.2 3.5C12.2 3.5 12 7.5 12 7.5ZM12 7.5C13.5 7.5 14.5 6.4 14.5 5.2C14.5 4.2 13.7 3.5 12.8 3.5C11.8 3.5 12 7.5 12 7.5Z" stroke="#BA1A1A" stroke-width="1.6" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ic-whatsapp" viewBox="0 0 24 24" fill="none">
+      <path d="M12 3.5C7.3 3.5 3.5 7.2 3.5 11.8C3.5 13.4 4 15 4.9 16.3L4 20L7.9 19.1C9.1 19.8 10.5 20.1 12 20.1C16.7 20.1 20.5 16.4 20.5 11.8C20.5 7.2 16.7 3.5 12 3.5Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+      <path d="M9.4 9.2C9.8 11.6 12.4 14.2 14.8 14.6L15.8 13.4C16 13.1 16.5 13.1 16.8 13.3L17.4 13.8C17.8 14.1 17.8 14.7 17.4 15.1C16.6 16 15.1 16.3 13.8 15.8C10.9 14.7 9.3 13.1 8.2 10.2C7.7 8.9 8 7.4 8.9 6.6C9.3 6.2 9.9 6.2 10.2 6.6L10.7 7.2C10.9 7.5 10.9 8 10.6 8.2L9.4 9.2Z" fill="currentColor"/>
+    </symbol>
+    <symbol id="ic-key" viewBox="0 0 24 24" fill="none">
+      <circle cx="8.5" cy="12" r="4" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M12.5 12H20.5M17.5 12V15M20 12V14.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-moon" viewBox="0 0 24 24" fill="none">
+      <path d="M18.8 14.8C17.8 15.2 16.7 15.4 15.5 15.4C11.4 15.4 8.1 12.1 8.1 8C8.1 6.8 8.4 5.7 8.8 4.7C5.8 5.8 3.8 8.7 3.8 12.1C3.8 16.5 7.4 20.1 11.8 20.1C15.2 20.1 18.1 18 18.8 14.8Z" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ic-pin" viewBox="0 0 24 24" fill="none">
+      <path d="M7 4H17V20L12 16.5L7 20V4Z" fill="currentColor" fill-opacity="0.25" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ic-clock" viewBox="0 0 24 24" fill="none">
+      <circle cx="12" cy="12" r="8" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.75"/>
+      <path d="M12 7.8V12.2L15 14" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-map" viewBox="0 0 24 24" fill="none">
+      <path d="M12 20.5C12 20.5 18 14.8 18 10.2C18 6.8 15.3 4 12 4C8.7 4 6 6.8 6 10.2C6 14.8 12 20.5 12 20.5Z" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.75"/>
+      <circle cx="12" cy="10" r="2.2" fill="currentColor"/>
+    </symbol>
+    <symbol id="ic-bio" viewBox="0 0 24 24" fill="none">
+      <path d="M7 11.5C7 8.7 9.2 6.5 12 6.5C14.8 6.5 17 8.7 17 11.5V14M10 11.5C10 10.4 10.9 9.5 12 9.5C13.1 9.5 14 10.4 14 11.5V16.5M5 10C5.8 6.3 8.7 3.8 12 3.8C15.3 3.8 18.2 6.3 19 10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ic-bell" viewBox="0 0 24 24" fill="none">
+      <path d="M6.5 16.5H17.5L16.2 14.5V10.5C16.2 8.1 14.4 6.2 12 6.2C9.6 6.2 7.8 8.1 7.8 10.5V14.5L6.5 16.5Z" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="M10.4 18.2C10.8 19 11.4 19.5 12 19.5C12.6 19.5 13.2 19 13.6 18.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+    </symbol>
+  </svg>
+
+  <div class="max-w-6xl mx-auto space-y-4">
+    <!-- Top Header -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <svg class="w-11 h-11 shrink-0 rounded-xl shadow-sm" viewBox="0 0 512 512" fill="none">
+          <rect x="16" y="16" width="480" height="480" rx="112" fill="#F6DFC1"/>
+          <rect x="108" y="106" width="296" height="304" rx="34" fill="#453722"/>
+          <path d="M126 122H248C252.4 122 256 125.6 256 130V392C256 392 232 384 192 384C152 384 126 392 126 392V122Z" fill="#FEF8F4"/>
+          <path d="M386 122H264C259.6 122 256 125.6 256 130V392C256 392 280 384 320 384C360 384 386 392 386 392V122Z" fill="#F9F2EF"/>
+          <line x1="158" y1="136" x2="158" y2="372" stroke="#BA1A1A" stroke-opacity="0.32" stroke-width="4"/>
+          <path d="M324 106H354V192L339 178L324 192V106Z" fill="#BA1A1A"/>
+          <path d="M256 144L306 232C311 241 310 252 303 261L284 286V318H228V286L209 261C202 252 201 241 206 232L256 144Z" fill="#D9C3A6" stroke="#453722" stroke-width="8"/>
+          <rect x="242" y="242" width="28" height="22" rx="6" fill="#453722"/>
+          <circle cx="256" cy="253" r="3.5" fill="#FEF8F4"/>
+        </svg>
+        <div>
+          <h1 class="text-sm sm:text-base font-semibold">Daily Diary AI — Full Feature Interactive Prototype (v4)</h1>
+          <p class="text-xs text-[var(--muted-foreground)]">AI Journal Bot + Text Formatting, AI Weekly Recap with Live Images, Location Tagging, Persons & Relations, plus Settings Privacy/Bug/Reviews pages.</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <button onclick="SoundFX.click(); state.screen='main'; state.tab='diary'; state.diaryView='pages'; render();" class="px-2.5 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium">Diary Pages</button>
+        <button onclick="SoundFX.click(); state.screen='main'; state.tab='diary'; state.diaryView='recap'; render();" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)]">AI Weekly Recap</button>
+        <button onclick="SoundFX.click(); state.screen='main'; state.tab='diary'; state.diaryView='people'; render();" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)]">People & Relations</button>
+        <button onclick="SoundFX.click(); state.screen='main'; state.tab='profile'; state.profileView='settings'; render();" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)]">App Settings</button>
+        <button onclick="SoundFX.click(); state.screen='main'; state.tab='profile'; state.profileView='bug_report'; render();" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--accent)]">Bug / Reviews</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Android Device Simulator -->
+      <div class="lg:col-span-5 flex justify-center">
+        <div class="w-full max-w-[388px] rounded-[40px] border-[6px] border-[#262422] shadow-2xl overflow-hidden bg-[#181614]">
+          <!-- Status Bar -->
+          <div id="statusBar" class="px-6 pt-2.5 pb-1.5 flex items-center justify-between text-xs font-medium">
+            <span>15:04</span>
+            <div class="w-20 h-4 rounded-full bg-black/80"></div>
+            <span>5G • 94%</span>
+          </div>
+
+          <!-- Phone Viewport -->
+          <div id="phoneViewport" class="h-[685px] flex flex-col justify-between relative fluid-wrap">
+            <div class="fluid-blob-1"></div>
+            <div class="fluid-blob-2"></div>
+
+            <!-- Sticky TopAppBar -->
+            <header id="topAppBar" class="hidden relative z-20 px-4 py-2.5 flex items-center justify-between"></header>
+
+            <!-- Scrollable Screen Content -->
+            <main id="screenContent" class="flex-1 overflow-y-auto no-scrollbar relative z-10"></main>
+
+            <!-- Floating Action Button -->
+            <button id="mainFab" onclick="SoundFX.click(); onFabClick()" class="hidden absolute bottom-[84px] right-4 z-20 w-12 h-12 rounded-full flex items-center justify-center shadow-lg transition active:scale-95 text-2xl font-light">+</button>
+
+            <!-- BottomNavBar (Diary | Todos | Events | Profile) -->
+            <nav id="bottomNav" class="hidden relative z-20 px-3 pt-2 pb-3 grid grid-cols-4 gap-1 text-xs"></nav>
+
+            <!-- Auto-Opening On-Screen Android Soft Keyboard -->
+            <div id="softKeyboard" class="hidden relative z-30 border-t px-2 pt-1.5 pb-2 select-none"></div>
+
+            <!-- Modal / Bottom Sheet -->
+            <div id="phoneModal" class="hidden absolute inset-0 bg-black/45 backdrop-blur-xs flex items-end justify-center z-30">
+              <div id="phoneModalInner" class="w-full rounded-t-3xl p-4 max-h-[86%] overflow-y-auto shadow-2xl"></div>
+            </div>
+
+            <!-- Toast -->
+            <div id="phoneToast" class="hidden absolute top-3 left-4 right-4 px-3.5 py-2 rounded-2xl text-xs font-medium shadow-lg z-40 text-white bg-[#453722]"></div>
+          </div>
+
+          <!-- Gesture Pill -->
+          <div id="gestureBar" class="py-1.5 flex justify-center">
+            <div class="w-24 h-1 rounded-full bg-current opacity-25"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Feature Guide + Audio/Icons + Palette -->
+      <div class="lg:col-span-7 space-y-4">
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+            <div>
+              <h2 class="text-sm font-semibold">New Features Added in v4 (Click to Jump & Test)</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">All controls use custom Cozy Paper duotone vector icons (zero emojis) and Web Audio feedback.</p>
+            </div>
+            <span class="text-xs px-2.5 py-1 rounded-full border border-[var(--border)] font-medium" id="activeThemeBadge">Liquid Glass (Light)</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <button onclick="SoundFX.click(); openAiBotSheet()" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-left hover:bg-[var(--accent)] space-y-1">
+              <div class="font-semibold">1. AI Journal Bot & Text Formatting</div>
+              <div class="text-[var(--muted-foreground)]">Chat with Reflections AI Bot, apply Bold/Italic/Heading/Bullets/Quotes & insert directly into page.</div>
+            </button>
+            <button onclick="SoundFX.click(); state.screen='main'; state.tab='diary'; state.diaryView='recap'; render();" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-left hover:bg-[var(--accent)] space-y-1">
+              <div class="font-semibold">2. AI Weekly Recap (Live Images)</div>
+              <div class="text-[var(--muted-foreground)]">Visual weekly story summary, mood arc, places visited, and interactive live photo reel.</div>
+            </button>
+            <button onclick="SoundFX.click(); state.screen='main'; state.tab='diary'; state.diaryView='people'; render();" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-left hover:bg-[var(--accent)] space-y-1">
+              <div class="font-semibold">3. Persons, Characters & Relations</div>
+              <div class="text-[var(--muted-foreground)]">Manage friends, family, mentors & story characters with relation tags and entry links.</div>
+            </button>
+            <button onclick="SoundFX.click(); state.screen='main'; state.tab='diary'; state.diaryView='pages'; render(); openLocationPicker();" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-left hover:bg-[var(--accent)] space-y-1">
+              <div class="font-semibold">4. Location in Journaling</div>
+              <div class="text-[var(--muted-foreground)]">Detect GPS or enter custom places per diary page (displayed in entries & weekly recap).</div>
+            </button>
+            <button onclick="SoundFX.click(); state.screen='main'; state.tab='profile'; state.profileView='privacy'; render();" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-left hover:bg-[var(--accent)] space-y-1">
+              <div class="font-semibold">5. Settings -> Privacy Policy Page</div>
+              <div class="text-[var(--muted-foreground)]">Zero-knowledge encryption, own Google Drive & ephemeral AI policy page.</div>
+            </button>
+            <button onclick="SoundFX.click(); state.screen='main'; state.tab='profile'; state.profileView='reviews'; render();" class="p-3 rounded-xl border border-[var(--border)] bg-[var(--background)] text-left hover:bg-[var(--accent)] space-y-1">
+              <div class="font-semibold">6. Settings -> Bug Report & Reviews</div>
+              <div class="text-[var(--muted-foreground)]">Submit categorized bug tickets & 5-star reviews/suggestions straight to Admin Panel.</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Custom Icon Set Showcase -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-2.5">
+          <div class="text-xs font-semibold">Custom Button Logo System (21 Bespoke Vector Icons • Zero Emojis)</div>
+          <div id="iconGallery" class="grid grid-cols-4 sm:grid-cols-7 gap-2 text-xs"></div>
+        </div>
+
+        <!-- Full Color Palette Swatches -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl p-4 space-y-2.5">
+          <div class="text-xs font-semibold">Full Cozy Paper Color Palette (Click to Copy Hex)</div>
+          <div id="paletteGrid" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function ico(name, cls = 'w-4 h-4') {
+      return `<svg class="${cls} shrink-0"><use href="#ic-${name}"/></svg>`;
+    }
+
+    /* Web Audio API Sound Synthesizer */
+    const SoundFX = {
+      ctx: null,
+      ensure() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        return this.ctx;
+      },
+      click(force = false) {
+        if (!force && !state.soundsEnabled) return;
+        const ctx = this.ensure(); if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(540, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.032);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.034);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now); osc.stop(now + 0.035);
+      },
+      unlock(force = false) {
+        if (!force && !state.soundsEnabled) return;
+        const ctx = this.ensure(); if (!ctx) return;
+        [523.25, 659.25, 783.99].forEach((freq, idx) => {
+          const start = ctx.currentTime + idx * 0.075;
+          const osc = ctx.createOscillator(), gain = ctx.createGain();
+          osc.type = 'sine'; osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.linearRampToValueAtTime(0.15, start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(start); osc.stop(start + 0.29);
+        });
+      },
+      lock(force = false) {
+        if (!force && !state.soundsEnabled) return;
+        const ctx = this.ensure(); if (!ctx) return;
+        [440, 293.66].forEach((freq, idx) => {
+          const start = ctx.currentTime + idx * 0.055;
+          const osc = ctx.createOscillator(), gain = ctx.createGain();
+          osc.type = 'triangle'; osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.12, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.14);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(start); osc.stop(start + 0.15);
+        });
+      },
+      ai() {
+        if (!state.soundsEnabled) return;
+        const ctx = this.ensure(); if (!ctx) return;
+        [587.33, 880].forEach((freq, idx) => {
+          const start = ctx.currentTime + idx * 0.06;
+          const osc = ctx.createOscillator(), gain = ctx.createGain();
+          osc.type = 'sine'; osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.12, start);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.24);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(start); osc.stop(start + 0.25);
+        });
+      }
+    };
+
+    /* Live SVG Photo Thumbnails (CSP-safe realistic painted scenes for Diary & Weekly Recap) */
+    function renderLivePhotoArt(kind, label) {
+      const scenes = {
+        cafe: `<svg viewBox="0 0 180 120" class="w-full h-full object-cover"><defs><linearGradient id="gCafe" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F6DFC1"/><stop offset="100%" stop-color="#C9A882"/></linearGradient></defs><rect width="180" height="120" fill="url(#gCafe)"/><circle cx="140" cy="30" r="18" fill="#FEF8F4" opacity="0.6"/><ellipse cx="90" cy="96" rx="44" ry="10" fill="#453722" opacity="0.22"/><rect x="64" y="48" width="52" height="44" rx="10" fill="#FEF8F4" stroke="#453722" stroke-width="3"/><path d="M116 58C128 58 128 80 116 80" fill="none" stroke="#453722" stroke-width="3"/><path d="M78 34C78 26 86 24 84 16M96 34C96 26 104 24 102 16" stroke="#6A5D45" stroke-width="2.5" stroke-linecap="round"/></svg>`,
+        sunset: `<svg viewBox="0 0 180 120" class="w-full h-full object-cover"><defs><linearGradient id="gSun" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#E88D6F"/><stop offset="60%" stop-color="#F6DFC1"/><stop offset="100%" stop-color="#333948"/></linearGradient></defs><rect width="180" height="120" fill="url(#gSun)"/><circle cx="90" cy="64" r="24" fill="#FEF8F4" opacity="0.9"/><path d="M0 84Q45 70 90 82T180 78V120H0Z" fill="#453722" opacity="0.72"/><path d="M0 96Q60 86 120 98T180 94V120H0Z" fill="#333948" opacity="0.85"/></svg>`,
+        rain: `<svg viewBox="0 0 180 120" class="w-full h-full object-cover"><defs><linearGradient id="gRain" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#DDE2F6"/><stop offset="100%" stop-color="#4A5060"/></linearGradient></defs><rect width="180" height="120" fill="url(#gRain)"/><path d="M35 20L27 40M70 15L62 35M115 24L107 44M150 18L142 38M52 55L44 75M95 58L87 78M132 52L124 72" stroke="#FEF8F4" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/><rect x="24" y="84" width="132" height="22" rx="6" fill="#453722" opacity="0.35"/></svg>`,
+        sketch: `<svg viewBox="0 0 180 120" class="w-full h-full object-cover"><rect width="180" height="120" fill="#FEF8F4"/><rect x="26" y="16" width="128" height="88" rx="8" fill="#FFF2E0" stroke="#453722" stroke-width="2"/><path d="M44 36H136M44 52H122M44 68H130M44 84H105" stroke="#7E766C" stroke-width="2" stroke-linecap="round" opacity="0.45"/><path d="M120 22L144 46L108 82L96 84L98 72L120 22Z" fill="#D9C3A6" stroke="#453722" stroke-width="2"/></svg>`
+      };
+      return `<div class="relative w-full h-full overflow-hidden rounded-xl">${scenes[kind] || scenes.cafe}<span class="absolute bottom-1 left-1.5 right-1.5 text-[10px] px-1.5 py-0.5 rounded bg-black/45 text-white truncate">${label}</span></div>`;
+    }
+
+    const CUSTOM_ICONS = [
+      { id: 'diary', label: 'Diary' }, { id: 'todos', label: 'Todos' }, { id: 'events', label: 'Events' },
+      { id: 'profile', label: 'Profile' }, { id: 'bot', label: 'AI Bot' }, { id: 'format', label: 'Format' },
+      { id: 'recap', label: 'Recap' }, { id: 'people', label: 'People' }, { id: 'map', label: 'Location' },
+      { id: 'privacy', label: 'Privacy' }, { id: 'bug', label: 'Bug' }, { id: 'star', label: 'Review' },
+      { id: 'settings', label: 'Settings' }, { id: 'sound', label: 'Sound' }
+    ];
+
+    const PALETTE_SWATCHES = [
+      { name: 'Primary Espresso', hex: '#453722' }, { name: 'Cream Canvas', hex: '#FEF8F4' },
+      { name: 'Apricot Fixed', hex: '#F6DFC1' }, { name: 'Antique Gold', hex: '#D9C3A6' },
+      { name: 'Umber Secondary', hex: '#6A5D45' }, { name: 'Slate Tertiary', hex: '#333948' },
+      { name: 'Dusk Periwinkle', hex: '#DDE2F6' }, { name: 'Margin Crimson', hex: '#BA1A1A' }
+    ];
+
+    const state = {
+      lightPreset: 'liquid',
+      isDark: false,
+      screen: 'main',
+      tab: 'diary',
+      diaryView: 'pages',    // 'pages' | 'recap' | 'people'
+      profileView: 'home',   // 'home' | 'edit' | 'settings' | 'privacy' | 'bug_report' | 'reviews'
+      authStep: 'input',
+      email: 'alex.morgan@gmail.com',
+      otpInput: '',
+      pinInput: '',
+      profile: {
+        name: 'Alex Morgan',
+        tagline: 'Mindful journaling & daily intention',
+        initials: 'AM',
+        avatarBg: '#F6DFC1',
+        phone: '+91 98765 43210'
+      },
+      diarySearchOpen: false,
+      diarySearchQuery: '',
+      addingTodoOpen: false,
+      newTodoText: '',
+      keyboardOpen: false,
+      activeInputId: null,
+      keyboardMode: 'text',
+      pageIdx: 0,
+      recapSlide: 0,
+      persons: [
+        { id: 'p1', name: 'Rohan Mehta', relation: 'Best Friend', note: 'Co-brainstormed the app idea at coffee. Birthday Dec 06.', color: '#F3E0C2' },
+        { id: 'p2', name: 'Ananya Sharma', relation: 'Sister', note: 'Loves book club & weekend walks in Bandra.', color: '#DDE2F6' },
+        { id: 'p3', name: 'Dr. Verma', relation: 'Mentor', note: 'Advised on zero-knowledge security architecture.', color: '#F6DFC1' },
+        { id: 'p4', name: 'The Morning Barista', relation: 'Character', note: 'Recurring character in cafe sketches — always plays jazz.', color: '#FFDAD6' }
+      ],
+      addingPersonOpen: false,
+      newPerson: { name: '', relation: 'Friend', note: '' },
+      personFilterId: null,
+      entries: [
+        {
+          id: 42,
+          date: 'December 6th, 2026',
+          weather: '24°C Clear',
+          mood: 'Calm',
+          location: 'Hearthstone Cafe, Mumbai',
+          peopleIds: ['p1', 'p4'],
+          strip: 'bg-[#F3E0C2]',
+          pinned: true,
+          title: 'Designing My Cozy AI Journal',
+          body: 'Today felt unusually calm at Hearthstone Cafe. Met Rohan Mehta to review the Cozy Paper Liquid Glass aesthetic.\n\n• Locked zero-knowledge Gmail encryption\n• Added weekly AI recap with live photos\n\nLater I will use the AI Bot to format my messy evening notes.',
+          photos: [
+            { art: 'cafe', label: 'Morning Espresso' },
+            { art: 'sketch', label: 'Notebook Layout' }
+          ]
+        },
+        {
+          id: 41,
+          date: 'December 5th, 2026',
+          weather: '21°C Light Rain',
+          mood: 'Focused',
+          location: 'Marine Drive, Mumbai',
+          peopleIds: ['p2', 'p3'],
+          strip: 'bg-[#DDE2F6]',
+          pinned: false,
+          title: 'OCI Server & Evening Walk',
+          body: 'Spoke with Dr. Verma about Oracle Cloud Always Free architecture for Mail OTP and Admin governance. Walked along Marine Drive with Ananya Sharma as the rain cleared into an orange sunset.',
+          photos: [
+            { art: 'rain', label: 'Cafe Window Rain' },
+            { art: 'sunset', label: 'Marine Drive Dusk' }
+          ]
+        }
+      ],
+      botMessages: [
+        { role: 'bot', text: 'Hello Alex. Tell me roughly how your day went, or tap a quick prompt below to draft & format your diary page.' }
+      ],
+      botInput: '',
+      todoMode: 'daily',
+      todos: [
+        { id: 1, title: 'Finalize manuscript draft for Chapter 4', due: 'Due Today, 5:00 PM', priority: 'high', done: false },
+        { id: 2, title: 'Review Cozy Paper Liquid Glass layout', tag: 'Design Review', priority: 'med', done: false },
+        { id: 3, title: 'Morning meditation & journaling session', tag: '', priority: 'done', done: true }
+      ],
+      weeklyMarks: [
+        { name: 'Daily Diary Entry', marks: ['✓','✓','✓','✓','✓','✓','·'] },
+        { name: 'Morning Workout', marks: ['✓','✓','✗','✓','✓','◐','·'] },
+        { name: 'OCI Server Build', marks: ['·','✓','✓','✓','◐','✓','·'] }
+      ],
+      eventsMode: 'upcoming',
+      selectedDay: 14,
+      upcoming: [
+        { month: 'DEC', day: '06', title: 'Morning Reflection Retreat', time: '9:00 AM - 12:00 PM', loc: 'Community Garden', bar: 'bg-[#4A5060]' },
+        { month: 'DEC', day: '14', title: 'Book Club: "Slow Living"', time: '7:00 PM - 8:30 PM', loc: 'Hearthstone Cafe', bar: 'bg-[#6A5D45]' }
+      ],
+      birthdays: [
+        { name: 'Rohan Mehta', date: 'Dec 06 (Today)', days: 0, phone: '+919876543210', remind: true, wish: 'Happy Birthday Rohan! Wishing you a calm, joyful, and extraordinary year ahead!' },
+        { name: 'Priya Nair', date: 'Dec 11', days: 5, phone: '+919811223344', remind: true, wish: 'Happy Birthday Priya! Hope your special day is filled with warmth and smiles!' }
+      ],
+      bugForm: { category: 'AI Bot / Recap', severity: 'Medium', desc: '', includeMeta: true },
+      reviewForm: { stars: 5, type: 'Suggestion', text: '' },
+      gdriveSyncing: false,
+      lastSync: '2 mins ago',
+      wifiOnly: true,
+      bioLock: true,
+      flagSecure: true,
+      birthdayAlerts: true,
+      soundsEnabled: true,
+      autoKeyboard: true,
+      aiEnabled: true,
+      aiModelInfo: 'Gemma 3 1B INT4 (.litertlm • Offline Bundled)',
+      aiQuota: 12,
+      aiMax: 15
+    };
+
+    function T() {
+      if (state.isDark) {
+        return {
+          vpBg: 'bg-[#181614] text-[#F6F0EC] dark-blobs',
+          glass: 'glass-dark',
+          primaryBtn: 'bg-[#D9C3A6] text-[#251A07]',
+          primaryText: 'text-[#D9C3A6]',
+          muted: 'text-[#B8AFA6]',
+          border: 'border-white/15',
+          lines: 'notebook-lines-dark',
+          gutter: 'notebook-gutter',
+          navActive: 'text-[#D9C3A6]',
+          fab: 'bg-[#D9C3A6] text-[#251A07]',
+          modalBg: 'bg-[#23201D] text-[#F6F0EC] border-t border-white/10',
+          barBg: 'bg-[#181614] text-[#F6F0EC]',
+          kbdBg: 'bg-[#221F1C] border-white/10 text-[#F6F0EC]',
+          keyBg: 'bg-[#322E2A] text-[#F6F0EC]',
+          inputBg: 'bg-white/10 text-[#F6F0EC]'
+        };
+      }
+      if (state.lightPreset === 'citrus') {
+        return {
+          vpBg: 'bg-[#FFF8F0] text-[#2D2A26] citrus-blobs',
+          glass: 'bg-white/85 backdrop-blur-md border border-[#EAE4DB] shadow-sm',
+          primaryBtn: 'bg-[#FF6B35] text-white',
+          primaryText: 'text-[#FF6B35]',
+          muted: 'text-[#5A5652]',
+          border: 'border-[#EAE4DB]',
+          lines: 'notebook-lines-light',
+          gutter: 'notebook-gutter citrus-gutter',
+          navActive: 'text-[#FF6B35]',
+          fab: 'bg-[#FF6B35] text-white',
+          modalBg: 'bg-white text-[#2D2A26]',
+          barBg: 'bg-[#FFF8F0] text-[#2D2A26]',
+          kbdBg: 'bg-[#F3EDE9] border-[#CFC5B9] text-[#2D2A26]',
+          keyBg: 'bg-white text-[#2D2A26]',
+          inputBg: 'bg-white/75 text-[#2D2A26]'
+        };
+      }
+      if (state.lightPreset === 'classic') {
+        return {
+          vpBg: 'bg-[#FFF8F3] text-[#221A0D]',
+          glass: 'bg-[#FFF2E0]/95 border border-[#CFC5B9]/70 shadow-sm',
+          primaryBtn: 'bg-[#453722] text-white',
+          primaryText: 'text-[#453722]',
+          muted: 'text-[#4C463D]',
+          border: 'border-[#CFC5B9]',
+          lines: 'notebook-lines-light',
+          gutter: 'notebook-gutter',
+          navActive: 'text-[#453722]',
+          fab: 'bg-[#453722] text-white',
+          modalBg: 'bg-[#FFF8F3] text-[#221A0D]',
+          barBg: 'bg-[#FFF8F3] text-[#221A0D]',
+          kbdBg: 'bg-[#F0E0CB] border-[#CFC5B9] text-[#221A0D]',
+          keyBg: 'bg-[#FFF8F3] text-[#221A0D]',
+          inputBg: 'bg-white/75 text-[#221A0D]'
+        };
+      }
+      return {
+        vpBg: 'bg-gradient-to-br from-[#FEF8F4] to-[#F3EDE9] text-[#1D1B19]',
+        glass: 'glass-light',
+        primaryBtn: 'bg-[#453722] text-white',
+        primaryText: 'text-[#453722]',
+        muted: 'text-[#4C463D]',
+        border: 'border-[#CFC5B9]/70',
+        lines: 'notebook-lines-light',
+        gutter: 'notebook-gutter',
+        navActive: 'text-[#453722]',
+        fab: 'bg-[#5D4E37] text-[#F6DFC1] border border-white/40',
+        modalBg: 'bg-[#FEF8F4] text-[#1D1B19]',
+        barBg: 'bg-[#FEF8F4] text-[#1D1B19]',
+        kbdBg: 'bg-[#EDE7E3] border-[#CFC5B9] text-[#1D1B19]',
+        keyBg: 'bg-[#FEF8F4] text-[#1D1B19]',
+        inputBg: 'bg-white/70 text-[#1D1B19]'
+      };
+    }
+
+    function updateThemeBadge() {
+      const pName = { liquid: 'Liquid Glass', classic: 'Classic Paper', citrus: 'Sunny Citrus' }[state.lightPreset];
+      document.getElementById('activeThemeBadge').textContent = state.isDark ? 'Midnight Ink (Dark)' : `${pName} (Light)`;
+    }
+
+    function toggleDarkMode() {
+      SoundFX.click();
+      state.isDark = !state.isDark;
+      toast(state.isDark ? 'Switched to Dark Theme' : 'Switched to Light Theme');
+      render();
+    }
+
+    function setLightPreset(preset) {
+      SoundFX.click();
+      state.lightPreset = preset;
+      state.isDark = false;
+      render();
+    }
+
+    function toast(msg) {
+      const el = document.getElementById('phoneToast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window._pt);
+      window._pt = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function focusField(inputId, mode = 'text') {
+      state.activeInputId = inputId;
+      state.keyboardMode = mode;
+      if (state.autoKeyboard) state.keyboardOpen = true;
+      setTimeout(() => {
+        const el = document.getElementById(inputId);
+        if (el) {
+          el.focus();
+          if (el.setSelectionRange && el.value) {
+            try { el.setSelectionRange(el.value.length, el.value.length); } catch(e){}
+          }
+        }
+      }, 40);
+    }
+
+    function hideKeyboard() {
+      SoundFX.click();
+      state.keyboardOpen = false;
+      renderKeyboard();
+    }
+
+    function pressVirtualKey(ch) {
+      SoundFX.click();
+      const el = document.getElementById(state.activeInputId);
+      if (!el) return;
+      if (ch === 'BACK') el.value = el.value.slice(0, -1);
+      else if (ch === 'SPACE') el.value += ' ';
+      else el.value += ch;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.focus();
+    }
+
+    function renderKeyboard() {
+      const kbd = document.getElementById('softKeyboard');
+      const th = T();
+      if (!state.keyboardOpen) { kbd.className = 'hidden'; kbd.innerHTML = ''; return; }
+      kbd.className = `relative z-30 border-t px-1.5 pt-1.5 pb-2 select-none ${th.kbdBg}`;
+      if (state.keyboardMode === 'num') {
+        kbd.innerHTML = `
+          <div class="flex justify-between items-center px-1 pb-1 text-xs ${th.muted}">
+            <span class="flex items-center gap-1">${ico('keyboard','w-3.5 h-3.5')}<span>Auto Numeric Keypad</span></span>
+            <button onclick="hideKeyboard()" class="font-semibold ${th.primaryText}">Done ⌄</button>
+          </div>
+          <div class="grid grid-cols-3 gap-1.5 text-xs font-semibold">
+            ${['1','2','3','4','5','6','7','8','9','0'].map(k => `<button onclick="pressVirtualKey('${k}')" class="py-2 rounded-lg ${th.keyBg}">${k}</button>`).join('')}
+            <button onclick="pressVirtualKey('BACK')" class="py-2 rounded-lg ${th.keyBg}">⌫</button>
+            <button onclick="hideKeyboard()" class="py-2 rounded-lg ${th.primaryBtn}">Enter</button>
+          </div>`;
+      } else {
+        const rows = [['q','w','e','r','t','y','u','i','o','p'],['a','s','d','f','g','h','j','k','l'],['z','x','c','v','b','n','m']];
+        kbd.innerHTML = `
+          <div class="flex justify-between items-center px-1 pb-1 text-xs ${th.muted}">
+            <span class="flex items-center gap-1">${ico('keyboard','w-3.5 h-3.5')}<span>Keyboard Auto-Open</span></span>
+            <button onclick="hideKeyboard()" class="font-semibold ${th.primaryText}">Done ⌄</button>
+          </div>
+          <div class="space-y-1 text-xs font-medium">
+            ${rows.map((r, ri) => `<div class="flex justify-center gap-1">${r.map(k => `<button onclick="pressVirtualKey('${k}')" class="flex-1 max-w-[32px] py-1.5 rounded-md ${th.keyBg}">${k}</button>`).join('')}${ri===2?`<button onclick="pressVirtualKey('BACK')" class="px-2.5 py-1.5 rounded-md ${th.keyBg}">⌫</button>`:''}</div>`).join('')}
+            <div class="flex gap-1 pt-0.5"><button onclick="pressVirtualKey('SPACE')" class="flex-1 py-1.5 rounded-md ${th.keyBg} text-xs">space</button><button onclick="hideKeyboard()" class="px-4 py-1.5 rounded-md ${th.primaryBtn} font-semibold">Done</button></div>
+          </div>`;
+      }
+    }
+
+    function openScreen(s, tab) {
+      if (s === 'lock') SoundFX.lock();
+      state.screen = s; state.keyboardOpen = false;
+      if (tab) { state.tab = tab; if (tab === 'profile') state.profileView = 'home'; }
+      closeModal(); render();
+    }
+
+    function switchTab(t) {
+      SoundFX.click();
+      state.screen = 'main'; state.tab = t; state.keyboardOpen = false;
+      state.diarySearchOpen = false; state.addingTodoOpen = false;
+      if (t === 'profile') state.profileView = 'home';
+      closeModal(); render();
+    }
+
+    function openModal(html) {
+      const th = T();
+      const inner = document.getElementById('phoneModalInner');
+      inner.className = `w-full rounded-t-3xl p-4 max-h-[86%] overflow-y-auto shadow-2xl ${th.modalBg}`;
+      inner.innerHTML = html;
+      document.getElementById('phoneModal').classList.remove('hidden');
+    }
+
+    function closeModal() { document.getElementById('phoneModal').classList.add('hidden'); }
+
+    function renderGuides() {
+      document.getElementById('iconGallery').innerHTML = CUSTOM_ICONS.map(ic => `
+        <div class="p-2 rounded-xl border border-[var(--border)] bg-[var(--background)] flex flex-col items-center gap-1 text-center">
+          <div class="w-8 h-8 rounded-lg bg-[#FEF8F4] border border-[#CFC5B9]/60 text-[#453722] flex items-center justify-center">${ico(ic.id, 'w-5 h-5')}</div>
+          <span class="text-[var(--muted-foreground)] font-medium">${ic.label}</span>
+        </div>`).join('');
+
+      document.getElementById('paletteGrid').innerHTML = PALETTE_SWATCHES.map(s => `
+        <button onclick="SoundFX.click(); navigator.clipboard?.writeText('${s.hex}'); toast('Copied ${s.name}: ${s.hex}')" class="p-2 rounded-xl border border-[var(--border)] bg-[var(--background)] flex items-center gap-2 text-left hover:opacity-85 transition">
+          <span class="w-6 h-6 rounded-lg border border-black/10 shrink-0" style="background:${s.hex}"></span>
+          <div class="min-w-0"><div class="font-medium truncate">${s.name}</div><div class="font-mono text-[var(--muted-foreground)]">${s.hex}</div></div>
+        </button>`).join('');
+    }
+
+    function render() {
+      const th = T();
+      document.getElementById('statusBar').className = `px-6 pt-2.5 pb-1.5 flex items-center justify-between text-xs font-medium ${th.barBg}`;
+      document.getElementById('gestureBar').className = `py-1.5 flex justify-center ${th.barBg}`;
+      document.getElementById('phoneViewport').className = `h-[685px] flex flex-col justify-between relative fluid-wrap ${th.vpBg}`;
+
+      const topBar = document.getElementById('topAppBar');
+      const nav = document.getElementById('bottomNav');
+      const fab = document.getElementById('mainFab');
+      const content = document.getElementById('screenContent');
+
+      if (state.screen === 'main') {
+        const profileTitles = { home: 'Profile', edit: 'Edit Profile', settings: 'App Settings', privacy: 'Privacy Policy', bug_report: 'Report a Bug', reviews: 'Reviews & Ideas' };
+        const titleText = state.tab === 'profile' ? profileTitles[state.profileView] : ({ diary: 'Reflections', todos: 'Tasks', events: 'Calendar' }[state.tab]);
+
+        let leftBtn = `<div class="w-9 h-9"></div>`, rightBtn = `<div class="w-9 h-9"></div>`;
+        if (state.tab === 'diary') {
+          leftBtn = `<button onclick="openScreen('lock')" title="Lock Diary" class="w-9 h-9 rounded-full ${th.glass} flex items-center justify-center ${th.primaryText}">${ico('lock','w-4 h-4')}</button>`;
+          rightBtn = `<button onclick="toggleDiarySearch()" title="Search Diary" class="w-9 h-9 rounded-full ${th.glass} flex items-center justify-center ${th.primaryText}">${ico('search','w-4 h-4')}</button>`;
+        } else if (state.tab === 'profile' && state.profileView !== 'home') {
+          const backTarget = (state.profileView === 'privacy' || state.profileView === 'bug_report' || state.profileView === 'reviews') ? 'settings' : 'home';
+          leftBtn = `<button onclick="SoundFX.click(); state.profileView='${backTarget}'; state.keyboardOpen=false; render();" class="w-9 h-9 rounded-full ${th.glass} flex items-center justify-center ${th.primaryText}">${ico('back','w-4 h-4')}</button>`;
+        }
+
+        topBar.className = `relative z-20 px-4 py-2.5 flex items-center justify-between ${th.glass} border-x-0 border-t-0`;
+        topBar.innerHTML = `${leftBtn}<h1 class="font-serif-display text-xl font-semibold ${th.primaryText}">${titleText}</h1>${rightBtn}`;
+
+        const showFab = ((state.tab === 'diary' && state.diaryView === 'pages') || state.tab === 'todos') && !state.keyboardOpen;
+        fab.className = showFab ? `absolute bottom-[82px] right-4 z-20 w-12 h-12 rounded-full flex items-center justify-center shadow-lg transition active:scale-95 text-2xl font-light ${th.fab}` : 'hidden';
+
+        nav.className = state.keyboardOpen ? 'hidden' : `relative z-20 px-3 pt-2 pb-3 grid grid-cols-4 gap-1 text-xs ${th.glass} border-x-0 border-b-0 rounded-t-2xl`;
+        nav.innerHTML = [
+          { id: 'diary', label: 'Diary', icon: 'diary' },
+          { id: 'todos', label: 'Todos', icon: 'todos' },
+          { id: 'events', label: 'Events', icon: 'events' },
+          { id: 'profile', label: 'Profile', icon: 'profile' }
+        ].map(t => `
+          <button onclick="switchTab('${t.id}')" class="flex flex-col items-center py-1 rounded-xl transition ${state.tab===t.id ? th.navActive + ' font-semibold' : th.muted}">
+            <span class="mb-1">${ico(t.icon, 'w-5 h-5')}</span><span>${t.label}</span>
+            ${state.tab===t.id ? `<span class="w-1.5 h-1.5 rounded-full bg-current mt-0.5"></span>` : ''}
+          </button>`).join('');
+
+        if (state.tab === 'diary') {
+          if (state.diaryView === 'recap') content.innerHTML = renderWeeklyRecap(th);
+          else if (state.diaryView === 'people') content.innerHTML = renderPeopleManager(th);
+          else content.innerHTML = renderDiary(th);
+        }
+        if (state.tab === 'todos') content.innerHTML = renderTodos(th);
+        if (state.tab === 'events') content.innerHTML = renderEvents(th);
+        if (state.tab === 'profile') {
+          if (state.profileView === 'edit') content.innerHTML = renderEditProfile(th);
+          else if (state.profileView === 'settings') content.innerHTML = renderSettingsView(th);
+          else if (state.profileView === 'privacy') content.innerHTML = renderPrivacyPolicy(th);
+          else if (state.profileView === 'bug_report') content.innerHTML = renderBugReport(th);
+          else if (state.profileView === 'reviews') content.innerHTML = renderReviewsPage(th);
+          else content.innerHTML = renderProfile(th);
+        }
+      } else {
+        topBar.className = 'hidden'; nav.className = 'hidden'; fab.className = 'hidden';
+        if (state.screen === 'auth') content.innerHTML = renderAuth(th);
+        if (state.screen === 'vault_setup') content.innerHTML = renderVaultSetup(th);
+        if (state.screen === 'lock') content.innerHTML = renderLock(th);
+      }
+
+      renderKeyboard();
+      updateThemeBadge();
+    }
+
+    function toggleDiarySearch() {
+      SoundFX.click();
+      state.diarySearchOpen = !state.diarySearchOpen;
+      state.diaryView = 'pages';
+      if (!state.diarySearchOpen) { state.diarySearchQuery = ''; state.keyboardOpen = false; render(); }
+      else { render(); focusField('diarySearchInput', 'text'); }
+    }
+
+    function renderDiarySubNav(th) {
+      return `
+        <div class="flex gap-1.5 text-xs">
+          ${[
+            { id:'pages', label:'Pages', icon:'diary' },
+            { id:'recap', label:'AI Recap', icon:'recap' },
+            { id:'people', label:'People', icon:'people' }
+          ].map(v => `
+            <button onclick="SoundFX.click(); state.diaryView='${v.id}'; state.keyboardOpen=false; render();" class="flex-1 py-1.5 px-2.5 rounded-full flex items-center justify-center gap-1.5 ${state.diaryView===v.id ? th.primaryBtn + ' font-semibold shadow-xs' : th.glass + ' ' + th.muted}">
+              ${ico(v.icon,'w-3.5 h-3.5')}<span>${v.label}</span>
+            </button>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    /* DIARY PAGES + LOCATION + PEOPLE TAGS + FORMATTING + AI BOT */
+    function renderDiary(th) {
+      const q = state.diarySearchQuery.trim().toLowerCase();
+      let list = state.entries;
+      if (state.personFilterId) list = list.filter(x => x.peopleIds.includes(state.personFilterId));
+      if (q) list = list.filter(x => (x.title + ' ' + x.body + ' ' + x.location).toLowerCase().includes(q));
+      const e = q || state.personFilterId ? list[0] : state.entries[state.pageIdx];
+
+      return `
+        <div class="p-4 pb-20 space-y-3">
+          ${renderDiarySubNav(th)}
+
+          ${state.personFilterId ? `
+            <div class="${th.glass} rounded-xl px-3 py-1.5 flex items-center justify-between text-xs">
+              <span>Filtered by: <b>${state.persons.find(p=>p.id===state.personFilterId)?.name}</b></span>
+              <button onclick="SoundFX.click(); state.personFilterId=null; render();" class="${th.primaryText} font-semibold">Clear</button>
+            </div>` : ''}
+
+          ${state.diarySearchOpen ? `
+            <div class="${th.glass} rounded-2xl px-3 py-2 flex items-center gap-2">
+              <span class="${th.primaryText}">${ico('search','w-4 h-4')}</span>
+              <input id="diarySearchInput" type="text" placeholder="Search entries, locations..." value="${state.diarySearchQuery}" oninput="state.diarySearchQuery=this.value; render();" class="flex-1 bg-transparent text-xs focus:outline-none" />
+              <button onclick="toggleDiarySearch()" class="text-xs ${th.muted} font-semibold">Close</button>
+            </div>` : ''}
+
+          ${!e ? `<div class="${th.glass} rounded-2xl p-6 text-center text-xs ${th.muted}">No matching diary pages found.</div>` : `
+            <article class="${th.glass} rounded-2xl p-4 relative overflow-hidden space-y-2.5">
+              <div class="absolute left-0 top-0 bottom-0 w-1.5 ${e.strip}"></div>
+              ${e.pinned ? `<div class="ribbon-bookmark absolute top-0 right-5 w-7 h-10 bg-[#453722]/85 text-white flex items-end justify-center pb-1.5 shadow-sm">${ico('pin','w-3.5 h-3.5')}</div>` : ''}
+
+              <header class="pl-3 pr-8 border-b ${th.border} pb-2 space-y-1">
+                <div class="font-hand text-xl ${th.primaryText}">${e.date}</div>
+                <div class="flex flex-wrap items-center gap-2 text-xs ${th.muted}">
+                  <span>Page ${e.id} • ${e.weather} • ${e.mood}</span>
+                </div>
+                <!-- Location Pill -->
+                <button onclick="SoundFX.click(); openLocationPicker()" class="inline-flex items-center gap-1 text-xs px-2.5 py-0.5 rounded-full ${th.glass} ${th.primaryText} font-medium">
+                  ${ico('map','w-3.5 h-3.5')}<span>${e.location || 'Add Location'}</span>
+                </button>
+              </header>
+
+              <!-- Text Formatting Toolbar -->
+              <div class="pl-3 flex flex-wrap items-center gap-1 text-xs">
+                <span class="${th.muted} flex items-center gap-1 mr-1">${ico('format','w-3.5 h-3.5')}</span>
+                <button onclick="applyFormat('bold')" class="px-2 py-0.5 rounded-md ${th.glass} font-bold">B</button>
+                <button onclick="applyFormat('italic')" class="px-2 py-0.5 rounded-md ${th.glass} italic">I</button>
+                <button onclick="applyFormat('h1')" class="px-2 py-0.5 rounded-md ${th.glass} font-semibold">H1</button>
+                <button onclick="applyFormat('bullet')" class="px-2 py-0.5 rounded-md ${th.glass}">• List</button>
+                <button onclick="applyFormat('quote')" class="px-2 py-0.5 rounded-md ${th.glass}">“ Quote</button>
+              </div>
+
+              <div class="${th.gutter} pl-7 pr-1 space-y-2">
+                <input id="diaryTitleInput" type="text" value="${e.title.replace(/"/g,'&quot;')}" onfocus="focusField('diaryTitleInput','text'); renderKeyboard();" oninput="state.entries[state.pageIdx].title=this.value" class="w-full bg-transparent font-serif-display text-lg font-semibold ${th.primaryText} focus:outline-none" />
+                <textarea id="diaryBodyInput" rows="5" onfocus="focusField('diaryBodyInput','text'); renderKeyboard();" oninput="state.entries[state.pageIdx].body=this.value" class="w-full bg-transparent ${th.lines} text-xs ${th.muted} focus:outline-none resize-none">${e.body}</textarea>
+
+                <!-- Tagged People & Characters -->
+                <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                  ${e.peopleIds.map(pid => {
+                    const person = state.persons.find(p => p.id === pid);
+                    return person ? `<button onclick="SoundFX.click(); state.diaryView='people'; render();" class="px-2 py-0.5 rounded-full border ${th.border} flex items-center gap-1">${ico('people','w-3 h-3')}<span>${person.name} (${person.relation})</span></button>` : '';
+                  }).join('')}
+                  <button onclick="SoundFX.click(); openTagPersonModal()" class="px-2 py-0.5 rounded-full border border-dashed ${th.border} ${th.primaryText} font-medium">+ Tag Person</button>
+                </div>
+
+                <!-- Live Visual Photos -->
+                <div class="grid grid-cols-3 gap-2 pt-1">
+                  ${e.photos.map((ph, idx) => `
+                    <div class="relative aspect-[4/3] rounded-xl overflow-hidden border ${th.border}">
+                      ${renderLivePhotoArt(ph.art, ph.label)}
+                      <button onclick="SoundFX.click(); state.entries[state.pageIdx].photos.splice(${idx},1); render()" class="absolute top-1 right-1 w-4 h-4 rounded-full bg-black/60 text-white text-[10px] flex items-center justify-center">×</button>
+                    </div>
+                  `).join('')}
+                  <button onclick="SoundFX.click(); addPhoto()" class="aspect-[4/3] rounded-xl border border-dashed ${th.border} flex flex-col items-center justify-center gap-1 text-xs ${th.primaryText} font-medium">
+                    ${ico('photo','w-4 h-4')}<span>Add Photo</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Footer: AI Bot + AI Enhance (Hidden/Disabled cleanly if user turns AI OFF) + Page Flip -->
+              <div class="pt-2 flex items-center justify-between gap-1.5 border-t ${th.border}">
+                <div class="flex gap-1.5">
+                  ${state.aiEnabled ? `
+                    <button onclick="SoundFX.click(); openAiBotSheet()" class="px-3 py-1.5 rounded-full ${th.primaryBtn} text-xs font-semibold shadow-sm flex items-center gap-1">
+                      ${ico('bot','w-3.5 h-3.5')}<span>AI Bot</span>
+                    </button>
+                    <button onclick="SoundFX.click(); openAiSheet()" class="px-2.5 py-1.5 rounded-full ${th.glass} text-xs font-semibold flex items-center gap-1 ${th.primaryText}">
+                      ${ico('ai','w-3.5 h-3.5')}<span>Rewrite</span>
+                    </button>
+                  ` : `
+                    <button onclick="SoundFX.click(); state.tab='profile'; state.profileView='settings'; render();" class="px-3 py-1.5 rounded-full ${th.glass} text-xs font-medium ${th.muted} flex items-center gap-1">
+                      ${ico('bot','w-3.5 h-3.5')}<span>Offline AI Off (Enable in Settings)</span>
+                    </button>
+                  `}
+                </div>
+                <div class="flex gap-1 text-xs">
+                  <button onclick="SoundFX.click(); flip(-1)" ${state.pageIdx===0?'disabled':''} class="px-2 py-1 rounded-full ${th.glass} disabled:opacity-40">←</button>
+                  <button onclick="SoundFX.click(); flip(1)" ${state.pageIdx===state.entries.length-1?'disabled':''} class="px-2 py-1 rounded-full ${th.glass} disabled:opacity-40">→</button>
+                </div>
+              </div>
+            </article>
+          `}
+        </div>
+      `;
+    }
+
+    function applyFormat(kind) {
+      SoundFX.click();
+      const e = state.entries[state.pageIdx];
+      if (kind === 'bold') e.body += '\n**Key Highlight:** ';
+      if (kind === 'italic') e.body += '\n_Reflection note_ ';
+      if (kind === 'h1') e.body += '\n# Evening Summary\n';
+      if (kind === 'bullet') e.body += '\n• ';
+      if (kind === 'quote') e.body += '\n> "Every quiet day builds strength."';
+      toast(`Inserted ${kind} formatting`);
+      render();
+      focusField('diaryBodyInput', 'text');
+    }
+
+    function openLocationPicker() {
+      const th = T();
+      const cur = state.entries[state.pageIdx].location;
+      openModal(`
+        <div class="space-y-3 text-xs">
+          <div class="flex justify-between items-center">
+            <h3 class="font-serif-display text-lg font-bold flex items-center gap-2">${ico('map','w-5 h-5')}<span>Entry Location</span></h3>
+            <button onclick="SoundFX.click(); state.keyboardOpen=false; closeModal(); renderKeyboard();" class="${th.muted}">Close ✕</button>
+          </div>
+          <button onclick="SoundFX.unlock(); document.getElementById('locInput').value='Bandra West, Mumbai (GPS)';" class="w-full py-2 rounded-xl border ${th.border} font-semibold flex items-center justify-center gap-2">
+            ${ico('map','w-4 h-4')}<span>Detect Current GPS Location</span>
+          </button>
+          <input id="locInput" type="text" value="${cur}" onfocus="focusField('locInput','text'); renderKeyboard();" class="w-full px-3 py-2.5 rounded-xl border ${th.border} ${th.inputBg}" />
+          <div class="flex flex-wrap gap-1.5">
+            ${['Hearthstone Cafe, Mumbai','Marine Drive','Home Desk','Community Garden'].map(place => `
+              <button onclick="SoundFX.click(); document.getElementById('locInput').value='${place}';" class="px-2.5 py-1 rounded-full ${th.glass}">${place}</button>
+            `).join('')}
+          </div>
+          <button onclick="SoundFX.click(); state.entries[state.pageIdx].location=document.getElementById('locInput').value; state.keyboardOpen=false; closeModal(); toast('Location saved'); render();" class="w-full py-2.5 rounded-2xl ${th.primaryBtn} font-semibold">Save Location</button>
+        </div>
+      `);
+      focusField('locInput', 'text'); renderKeyboard();
+    }
+
+    function openTagPersonModal() {
+      const th = T();
+      const e = state.entries[state.pageIdx];
+      openModal(`
+        <div class="space-y-3 text-xs">
+          <div class="flex justify-between items-center">
+            <h3 class="font-serif-display text-lg font-bold flex items-center gap-2">${ico('people','w-5 h-5')}<span>Tag Persons & Characters</span></h3>
+            <button onclick="SoundFX.click(); closeModal()" class="${th.muted}">Done ✕</button>
+          </div>
+          <div class="space-y-2">
+            ${state.persons.map(p => {
+              const tagged = e.peopleIds.includes(p.id);
+              return `
+                <button onclick="SoundFX.click(); togglePersonOnEntry('${p.id}')" class="w-full p-2.5 rounded-xl border ${th.border} flex items-center justify-between">
+                  <span class="text-left"><b>${p.name}</b> <span class="${th.muted}">• ${p.relation}</span></span>
+                  <span class="px-2 py-0.5 rounded-full ${tagged ? th.primaryBtn : th.glass}">${tagged ? 'Tagged ✓' : '+ Tag'}</span>
+                </button>`;
+            }).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    function togglePersonOnEntry(pid) {
+      const arr = state.entries[state.pageIdx].peopleIds;
+      const idx = arr.indexOf(pid);
+      if (idx >= 0) arr.splice(idx, 1); else arr.push(pid);
+      openTagPersonModal();
+      render();
+    }
+
+    /* AI COMPANION BOT SHEET */
+    function openAiBotSheet() {
+      const th = T();
+      openModal(`
+        <div class="space-y-3 text-xs">
+          <div class="flex justify-between items-center">
+            <h3 class="font-serif-display text-lg font-bold flex items-center gap-2">${ico('bot','w-5 h-5')}<span>Reflections AI Journal Bot</span></h3>
+            <button onclick="SoundFX.click(); state.keyboardOpen=false; closeModal(); renderKeyboard();" class="${th.muted}">Close ✕</button>
+          </div>
+          <div class="space-y-2 max-h-48 overflow-y-auto p-2 rounded-2xl ${th.glass}">
+            ${state.botMessages.map((m, idx) => `
+              <div class="p-2.5 rounded-xl ${m.role==='user' ? th.primaryBtn + ' ml-6' : 'bg-white/60 text-[#1D1B19] mr-4'} space-y-1.5">
+                <div>${m.text}</div>
+                ${m.role==='bot' && idx > 0 ? `<button onclick="insertBotDraft(${idx})" class="px-2.5 py-1 rounded-full bg-[#453722] text-white text-[11px] font-semibold">Insert & Format into Page</button>` : ''}
+              </div>
+            `).join('')}
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${['Daily Summary','Mood Reflection','Ask My Journal: Rohan','Format my entry cleanly'].map(chip => `
+              <button onclick="askBot('${chip}')" class="px-2.5 py-1 rounded-full border ${th.border} font-medium">${chip}</button>
+            `).join('')}
+          </div>
+          <div class="text-[11px] ${th.muted}">Running 100% offline via bundled Gemma 3 1B INT4 (LiteRT-LM) — zero cloud calls.</div>
+          <div class="flex gap-2">
+            <input id="botPromptInput" type="text" placeholder="Ask AI Bot to write or format..." value="${state.botInput}" onfocus="focusField('botPromptInput','text'); renderKeyboard();" oninput="state.botInput=this.value" class="flex-1 px-3 py-2 rounded-xl border ${th.border} ${th.inputBg}" />
+            <button onclick="askBot(state.botInput)" class="px-3.5 py-2 rounded-xl ${th.primaryBtn} font-semibold">Send</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function askBot(promptText) {
+      if (!promptText || !promptText.trim()) return;
+      SoundFX.ai();
+      state.botMessages.push({ role: 'user', text: promptText.trim() });
+      const low = promptText.toLowerCase();
+      let reply = 'Offline Gemma 3 1B draft:\n• Highlight: Focused creative work at Hearthstone Cafe.\n• People: Shared ideas with Rohan Mehta.\n• Intention: Keep tomorrow morning unhurried.';
+      if (low.includes('daily summary')) {
+        const cur = state.entries[state.pageIdx];
+        reply = `Daily Summary (${cur.date}): Spent calm focus time at ${cur.location || 'your desk'} working on "${cur.title}". Key mood: ${cur.mood}.`;
+      } else if (low.includes('mood')) {
+        reply = 'Mood Reflection (Local Gemma 3 1B): Across your recent pages your tone shifted from Focused (Dec 5) to Calm & grounded (Dec 6). Quiet morning routines are boosting clarity.';
+      } else if (low.includes('ask my journal') || low.includes('rohan')) {
+        const hits = state.entries.filter(e => (e.body + ' ' + e.title).toLowerCase().includes('rohan'));
+        reply = `Ask My Journal (Retrieved ${hits.length} local SQLCipher entry): On ${hits[0]?.date || 'Dec 6'}, you met Rohan Mehta at ${hits[0]?.location || 'Hearthstone Cafe'} to review the Cozy Paper Liquid Glass design.`;
+      }
+      state.botMessages.push({ role: 'bot', text: reply });
+      state.botInput = '';
+      openAiBotSheet();
+    }
+
+    function insertBotDraft(idx) {
+      SoundFX.unlock();
+      state.entries[state.pageIdx].body += '\n\n' + state.botMessages[idx].text;
+      state.keyboardOpen = false;
+      closeModal();
+      toast('Inserted AI Bot text into Page ' + state.entries[state.pageIdx].id);
+      render();
+    }
+
+    /* AI WEEKLY RECAP WITH LIVE IMAGES */
+    function renderWeeklyRecap(th) {
+      const allPhotos = state.entries.flatMap(e => e.photos.map(p => ({ ...p, date: e.date, loc: e.location })));
+      const slide = allPhotos[state.recapSlide % allPhotos.length];
+      return `
+        <div class="p-4 pb-20 space-y-3.5 text-xs">
+          ${renderDiarySubNav(th)}
+
+          <!-- Live Image Story Showcase -->
+          <div class="${th.glass} rounded-3xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="font-serif-display text-lg font-bold ${th.primaryText}">AI Weekly Recap</div>
+                <div class="${th.muted}">Week 49 (Dec 01 – Dec 07) • Live Photo Moments</div>
+              </div>
+              <span class="px-2.5 py-1 rounded-full ${th.primaryBtn} font-semibold">5 Entries</span>
+            </div>
+
+            <!-- Live Photo Reel -->
+            <div class="relative aspect-[16/10] rounded-2xl overflow-hidden border ${th.border} shadow-sm">
+              ${renderLivePhotoArt(slide.art, `${slide.label} • ${slide.loc}`)}
+              <div class="absolute top-2 right-2 flex gap-1">
+                <button onclick="SoundFX.click(); state.recapSlide=(state.recapSlide+allPhotos.length-1)%allPhotos.length; render();" class="w-7 h-7 rounded-full bg-black/50 text-white font-bold">‹</button>
+                <button onclick="SoundFX.click(); state.recapSlide=(state.recapSlide+1)%allPhotos.length; render();" class="w-7 h-7 rounded-full bg-black/50 text-white font-bold">›</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-4 gap-1.5">
+              ${allPhotos.map((p, idx) => `
+                <button onclick="SoundFX.click(); state.recapSlide=${idx}; render();" class="aspect-square rounded-xl overflow-hidden border-2 ${idx===(state.recapSlide%allPhotos.length) ? 'border-[#453722]' : 'border-transparent opacity-75'}">
+                  ${renderLivePhotoArt(p.art, p.label)}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- AI Narrative Summary -->
+          <div class="${th.glass} rounded-2xl p-4 space-y-2">
+            <div class="font-semibold flex items-center gap-1.5 ${th.primaryText}">${ico('ai','w-4 h-4')}<span>AI Story Digest</span></div>
+            <p class="${th.muted} leading-relaxed font-serif-display">
+              This week centered around creative clarity and calm evenings. You wrote across <b>Hearthstone Cafe</b> and <b>Marine Drive</b>, met <b>Rohan Mehta</b> and <b>Ananya Sharma</b>, and maintained an <b>82% Weekly Habit Score</b>.
+            </p>
+            <div class="flex flex-wrap gap-1.5 pt-1">
+              <span class="px-2.5 py-1 rounded-full ${th.glass}">Dominant Mood: Calm</span>
+              <span class="px-2.5 py-1 rounded-full ${th.glass}">2 Locations Visited</span>
+              <span class="px-2.5 py-1 rounded-full ${th.glass}">4 People Mentioned</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /* PERSONS & CHARACTERS MANAGER */
+    function renderPeopleManager(th) {
+      return `
+        <div class="p-4 pb-20 space-y-3.5 text-xs">
+          ${renderDiarySubNav(th)}
+
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="font-serif-display text-lg font-bold ${th.primaryText}">People & Characters</h2>
+              <p class="${th.muted}">Track friends, family, mentors & journal characters</p>
+            </div>
+            <button onclick="SoundFX.click(); state.addingPersonOpen=!state.addingPersonOpen; render(); if(state.addingPersonOpen){ focusField('newPersonName','text'); renderKeyboard(); }" class="px-3 py-1.5 rounded-full ${th.primaryBtn} font-semibold">+ Add Person</button>
+          </div>
+
+          ${state.addingPersonOpen ? `
+            <div class="${th.glass} rounded-2xl p-3.5 space-y-2.5">
+              <input id="newPersonName" type="text" placeholder="Person or character name..." value="${state.newPerson.name}" oninput="state.newPerson.name=this.value" class="w-full px-3 py-2 rounded-xl border ${th.border} ${th.inputBg}" />
+              <select onchange="state.newPerson.relation=this.value" class="w-full px-3 py-2 rounded-xl border ${th.border} ${th.inputBg}">
+                ${['Friend','Best Friend','Family','Partner','Mentor','Colleague','Character'].map(r => `<option value="${r}" ${state.newPerson.relation===r?'selected':''}>Relation: ${r}</option>`).join('')}
+              </select>
+              <input id="newPersonNote" type="text" placeholder="Notes / connection details..." value="${state.newPerson.note}" onfocus="focusField('newPersonNote','text'); renderKeyboard();" oninput="state.newPerson.note=this.value" class="w-full px-3 py-2 rounded-xl border ${th.border} ${th.inputBg}" />
+              <button onclick="saveNewPerson()" class="w-full py-2 rounded-xl ${th.primaryBtn} font-semibold">Save Person</button>
+            </div>
+          ` : ''}
+
+          <div class="space-y-2.5">
+            ${state.persons.map(p => {
+              const count = state.entries.filter(e => e.peopleIds.includes(p.id)).length;
+              return `
+                <div class="${th.glass} rounded-2xl p-3.5 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                      <div class="w-9 h-9 rounded-full flex items-center justify-center font-bold text-[#453722]" style="background:${p.color}">${p.name[0]}</div>
+                      <div>
+                        <div class="font-semibold text-sm ${th.primaryText}">${p.name}</div>
+                        <div class="${th.muted}">${p.relation} • ${count} diary ${count===1?'entry':'entries'}</div>
+                      </div>
+                    </div>
+                    <button onclick="SoundFX.click(); state.personFilterId='${p.id}'; state.diaryView='pages'; render();" class="px-2.5 py-1 rounded-full border ${th.border} font-medium">View Entries</button>
+                  </div>
+                  <p class="${th.muted}">${p.note}</p>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function saveNewPerson() {
+      SoundFX.unlock();
+      if (!state.newPerson.name.trim()) return;
+      state.persons.unshift({
+        id: 'p' + Date.now(),
+        name: state.newPerson.name.trim(),
+        relation: state.newPerson.relation,
+        note: state.newPerson.note.trim() || 'Added to journal connections.',
+        color: '#F6DFC1'
+      });
+      state.newPerson = { name: '', relation: 'Friend', note: '' };
+      state.addingPersonOpen = false;
+      state.keyboardOpen = false;
+      toast('Person added to journal cast');
+      render();
+    }
+
+    function flip(d) {
+      const n = state.pageIdx + d;
+      if (n >= 0 && n < state.entries.length) { state.pageIdx = n; render(); }
+    }
+
+    function onFabClick() {
+      if (state.tab === 'diary') {
+        const nextId = state.entries[0].id + 1;
+        state.entries.unshift({
+          id: nextId, date: 'December 7th, 2026', weather: '23°C Clear', mood: 'Inspired',
+          location: 'Home Desk', peopleIds: [], strip: 'bg-[#F6DFC1]', pinned: true, title: '', body: '', photos: []
+        });
+        state.pageIdx = 0; toast('New Page ' + nextId); render();
+        focusField('diaryTitleInput', 'text'); renderKeyboard();
+      } else if (state.tab === 'todos') {
+        state.addingTodoOpen = true; state.todoMode = 'daily'; render();
+        focusField('newTodoField', 'text'); renderKeyboard();
+      }
+    }
+
+    function addPhoto() {
+      const pool = [{ art:'sunset', label:'Evening Glow' }, { art:'rain', label:'Window Drops' }, { art:'cafe', label:'Coffee Break' }];
+      const pick = pool[state.entries[state.pageIdx].photos.length % pool.length];
+      state.entries[state.pageIdx].photos.push(pick);
+      toast('Photo EXIF-stripped & AES-256 encrypted');
+      render();
+    }
+
+    function openAiSheet() {
+      const th = T();
+      const orig = state.entries[state.pageIdx].body || 'Today was a meaningful day.';
+      window._style = 'Warm & Poetic';
+      const gen = (s) => {
+        if (s === 'Fix Grammar') return orig.trim() + ' (Polished cleanly for flow and grammar.)';
+        if (s === 'Concise') return 'Focused at Hearthstone Cafe with Rohan. Locked zero-knowledge Gmail encryption and weekly AI photo recaps.';
+        return 'Today unfolded with quiet clarity at Hearthstone Cafe. Pairing warm Cozy Paper pages with zero-knowledge encryption keeps every shared memory safe.';
+      };
+      window._aiOut = gen(window._style);
+
+      const draw = () => openModal(`
+        <div class="space-y-3 text-xs">
+          <div class="flex justify-between items-center">
+            <h3 class="font-serif-display text-lg font-bold flex items-center gap-2">${ico('ai','w-5 h-5')}<span>AI Text Formatter & Enhancer</span></h3>
+            <button onclick="SoundFX.click(); closeModal()" class="${th.muted}">Close ✕</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${['Warm & Poetic','Fix Grammar','Concise'].map(s => `<button onclick="SoundFX.click(); window._style='${s}'; window._aiOut=(${gen.toString()})('${s}'); (${draw.toString()})();" class="px-3 py-1 rounded-full ${window._style===s ? th.primaryBtn : th.glass}">${s}</button>`).join('')}
+          </div>
+          <div class="p-3.5 rounded-2xl ${th.glass} leading-relaxed font-serif-display">${window._aiOut}</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="SoundFX.click(); closeModal()" class="py-2.5 rounded-2xl border ${th.border}">Cancel</button>
+            <button onclick="SoundFX.ai(); state.entries[state.pageIdx].body=window._aiOut; state.aiQuota--; closeModal(); toast('Enhanced entry applied!'); render();" class="py-2.5 rounded-2xl ${th.primaryBtn} font-semibold">Apply to Page</button>
+          </div>
+        </div>
+      `);
+      draw();
+    }
+
+    /* TODOS, EVENTS, PROFILE, EDIT PROFILE, SETTINGS + PRIVACY / BUG REPORT / REVIEWS */
+    function renderTodos(th) {
+      return `
+        <div class="p-4 pb-20 space-y-4">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-widest ${th.muted}">${state.todoMode==='daily' ? 'Priority & Upcoming' : 'Weekly Habit Marking'}</span>
+            <div class="${th.glass} p-1 rounded-full flex text-xs">
+              <button onclick="SoundFX.click(); state.todoMode='daily'; render()" class="px-3 py-1 rounded-full ${state.todoMode==='daily'?th.primaryBtn:''}">Daily</button>
+              <button onclick="SoundFX.click(); state.todoMode='weekly'; render()" class="px-3 py-1 rounded-full ${state.todoMode==='weekly'?th.primaryBtn:''}">Weekly</button>
+            </div>
+          </div>
+          ${state.addingTodoOpen ? `<div class="${th.glass} rounded-2xl p-3 flex gap-2"><input id="newTodoField" type="text" placeholder="Type new task..." value="${state.newTodoText}" oninput="state.newTodoText=this.value" class="flex-1 px-3 py-2 rounded-xl border ${th.border} ${th.inputBg} text-xs" /><button onclick="submitNewTodo()" class="px-3 py-2 rounded-xl ${th.primaryBtn} text-xs font-semibold">Save</button></div>` : ''}
+          ${state.todoMode === 'daily' ? `<div class="space-y-3">${state.todos.map((t, i) => `
+            <div onclick="SoundFX.click(); state.todos[${i}].done=!state.todos[${i}].done; render()" class="${th.glass} rounded-2xl p-4 relative overflow-hidden cursor-pointer ${t.done ? 'opacity-65' : ''}">
+              <div class="flex items-start gap-3">
+                <div class="w-5 h-5 mt-0.5 rounded-full border-2 ${t.done ? 'bg-[#453722] border-[#453722] text-white' : th.border} flex items-center justify-center text-xs shrink-0">${t.done ? '✓' : ''}</div>
+                <div class="flex-1 space-y-1"><p class="text-xs font-medium ${t.done ? 'line-through' : ''}">${t.title}</p>${t.due ? `<span class="inline-flex items-center gap-1.5 text-xs px-2.5 py-0.5 rounded-full ${th.glass} ${th.muted}">${ico('clock','w-3.5 h-3.5')}<span>${t.due}</span></span>` : ''}</div>
+              </div>
+            </div>`).join('')}</div>` : `
+            <div class="${th.glass} rounded-2xl p-3.5 space-y-3 overflow-x-auto">
+              <table class="w-full text-xs"><thead><tr class="border-b ${th.border} ${th.muted}"><th class="text-left py-2">Habit</th>${['M','T','W','T','F','S','S'].map(d=>`<th class="text-center py-2">${d}</th>`).join('')}</tr></thead><tbody>
+                ${state.weeklyMarks.map((h, hi) => `<tr class="border-b last:border-0 ${th.border}"><td class="py-2.5 pr-2 font-medium">${h.name}</td>${h.marks.map((m, di) => `<td class="text-center p-0.5"><button onclick="SoundFX.click(); cycleMark(${hi},${di})" class="w-6 h-6 rounded-lg border ${th.border} font-bold ${m==='✓'?'bg-[#2E7D5B]/20 text-[#2E7D5B]':m==='✗'?'bg-[#BA1A1A]/15 text-[#BA1A1A]':m==='◐'?'bg-[#C77D1A]/20 text-[#C77D1A]':''}">${m}</button></td>`).join('')}</tr>`).join('')}
+              </tbody></table>
+            </div>`}
+        </div>`;
+    }
+    function submitNewTodo() {
+      SoundFX.click();
+      if (state.newTodoText.trim()) state.todos.unshift({ id: Date.now(), title: state.newTodoText.trim(), due: 'Today', priority: 'high', done: false });
+      state.newTodoText = ''; state.addingTodoOpen = false; state.keyboardOpen = false; render();
+    }
+    function cycleMark(hi, di) { const o=['✓','◐','✗','·']; state.weeklyMarks[hi].marks[di]=o[(o.indexOf(state.weeklyMarks[hi].marks[di])+1)%o.length]; render(); }
+
+    function renderEvents(th) {
+      return `
+        <div class="p-4 pb-20 space-y-4">
+          <div class="${th.glass} rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between"><h2 class="font-serif-display text-lg font-bold ${th.primaryText}">December 2026</h2></div>
+            <div class="grid grid-cols-7 text-center text-xs ${th.muted} font-semibold">${['S','M','T','W','T','F','S'].map(d=>`<div>${d}</div>`).join('')}</div>
+            <div class="grid grid-cols-7 gap-y-1.5 text-center text-xs"><div></div><div></div>
+              ${Array.from({length:21}).map((_,i)=>{const d=i+1; return `<button onclick="SoundFX.click(); state.selectedDay=${d}; render()" class="py-1.5 rounded-full ${d===state.selectedDay?th.primaryBtn+' font-bold':'hover:bg-white/40'}">${d}</button>`;}).join('')}
+            </div>
+          </div>
+          <div class="flex items-center justify-between">
+            <h3 class="font-serif-display text-lg font-semibold ${th.primaryText}">${state.eventsMode==='upcoming'?'Upcoming':'Friend Birthdays'}</h3>
+            <div class="${th.glass} p-1 rounded-full flex text-xs">
+              <button onclick="SoundFX.click(); state.eventsMode='upcoming'; render()" class="px-3 py-1 rounded-full ${state.eventsMode==='upcoming'?th.primaryBtn:''}">Events</button>
+              <button onclick="SoundFX.click(); state.eventsMode='birthdays'; render()" class="px-3 py-1 rounded-full ${state.eventsMode==='birthdays'?th.primaryBtn:''}">Birthdays</button>
+            </div>
+          </div>
+          ${state.eventsMode==='upcoming' ? `<div class="space-y-3">${state.upcoming.map(ev=>`<div class="${th.glass} rounded-2xl p-4 relative overflow-hidden"><div class="absolute left-0 top-0 bottom-0 w-1.5 ${ev.bar}"></div><div class="flex gap-3.5 pl-1.5"><div class="flex flex-col items-center justify-center min-w-[46px] border-r ${th.border} pr-3"><span class="text-xs uppercase ${th.muted}">${ev.month}</span><span class="font-serif-display text-xl font-bold ${th.primaryText}">${ev.day}</span></div><div class="text-xs space-y-1"><div class="font-serif-display text-base font-semibold ${th.primaryText}">${ev.title}</div><div class="${th.muted} flex items-center gap-1.5">${ico('clock','w-3.5 h-3.5')}<span>${ev.time}</span></div><div class="${th.muted} flex items-center gap-1.5">${ico('map','w-3.5 h-3.5')}<span>${ev.loc}</span></div></div></div></div>`).join('')}</div>`
+          : `<div class="space-y-3">${state.birthdays.map((b,i)=>`<div class="${th.glass} rounded-2xl p-4 space-y-2 text-xs"><div class="flex justify-between items-center"><div class="flex items-center gap-2.5"><div class="w-8 h-8 rounded-full ${th.glass} flex items-center justify-center ${th.primaryText}">${ico('birthday','w-4 h-4')}</div><div><div class="font-bold">${b.name} ${b.days===0?'<span class="text-[#BA1A1A]">• TODAY</span>':`<span class="${th.muted}">• in ${b.days}d</span>`}</div><div class="${th.muted}">${b.date}</div></div></div></div><div class="p-2.5 rounded-xl bg-white/40 ${th.muted} italic">"${b.wish}"</div><button onclick="SoundFX.click(); openWhatsApp(${i})" class="w-full py-2 rounded-xl bg-[#25D366] text-white font-semibold flex items-center justify-center gap-2">${ico('whatsapp','w-4 h-4')}<span>Send Auto WhatsApp Wish</span></button></div>`).join('')}</div>`}
+        </div>`;
+    }
+
+    function openWhatsApp(i) {
+      const th = T(), b = state.birthdays[i];
+      openModal(`<div class="space-y-3 text-xs"><div class="flex justify-between items-center"><h3 class="font-serif-display text-lg font-bold flex items-center gap-2 text-[#25D366]">${ico('whatsapp','w-5 h-5')}<span class="${th.primaryText}">WhatsApp Wish</span></h3><button onclick="SoundFX.click(); state.keyboardOpen=false; closeModal(); renderKeyboard();" class="${th.muted}">Close ✕</button></div><textarea id="waMsg" rows="3" onfocus="focusField('waMsg','text'); renderKeyboard();" class="w-full p-3 rounded-2xl border ${th.border} ${th.inputBg}">${b.wish}</textarea><button onclick="SoundFX.click(); state.birthdays[${i}].wish=document.getElementById('waMsg').value; state.keyboardOpen=false; closeModal(); toast('Launched WhatsApp wish!'); render();" class="w-full py-2.5 rounded-2xl bg-[#25D366] text-white font-semibold">Open WhatsApp & Send</button></div>`);
+      focusField('waMsg', 'text'); renderKeyboard();
+    }
+
+    function renderProfile(th) {
+      return `
+        <div class="p-4 pb-20 space-y-4">
+          <div class="${th.glass} rounded-3xl p-4 space-y-3">
+            <div class="flex items-center gap-3.5">
+              <div class="w-14 h-14 rounded-full border-2 border-white flex items-center justify-center text-lg font-bold text-[#453722] shadow-sm font-serif-display shrink-0" style="background:${state.profile.avatarBg}">${state.profile.initials}</div>
+              <div class="min-w-0 flex-1">
+                <h2 class="font-serif-display text-xl font-bold ${th.primaryText} truncate">${state.profile.name}</h2>
+                <p class="text-xs ${th.muted} truncate">${state.email}</p>
+                <p class="text-xs ${th.muted} truncate mt-0.5">${state.profile.tagline}</p>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-1 border-t ${th.border}">
+              <span class="text-xs px-2.5 py-1 rounded-full bg-[#453722]/10 ${th.primaryText} font-semibold">Free Plan • 42 Pages</span>
+              <button onclick="SoundFX.click(); state.profileView='edit'; render(); focusField('editNameInput','text'); renderKeyboard();" class="px-3.5 py-1.5 rounded-full ${th.primaryBtn} text-xs font-semibold flex items-center gap-1.5">${ico('edit','w-3.5 h-3.5')}<span>Edit Profile</span></button>
+            </div>
+          </div>
+
+          <div class="${th.glass} rounded-2xl p-4 space-y-2.5 text-xs">
+            <div class="flex items-center justify-between"><div class="font-semibold flex items-center gap-2 ${th.primaryText}">${ico('cloud','w-4 h-4')}<span>Own Google Drive Sync</span></div><span class="px-2 py-0.5 rounded-full bg-[#2E7D5B]/15 text-[#2E7D5B] font-semibold">Encrypted</span></div>
+            <div class="${th.muted}">Last backup: ${state.lastSync} • appDataFolder</div>
+            <button onclick="SoundFX.click(); syncNow()" class="w-full py-2.5 rounded-xl ${th.primaryBtn} font-semibold flex items-center justify-center gap-2">${ico('cloud','w-4 h-4')}<span>${state.gdriveSyncing ? 'Encrypting & Uploading...' : 'Sync Encrypted Snapshot Now'}</span></button>
+          </div>
+
+          <div class="space-y-2.5 text-xs">
+            <button onclick="SoundFX.click(); state.profileView='settings'; render();" class="w-full ${th.glass} rounded-2xl p-3.5 flex items-center justify-between">
+              <span class="flex items-center gap-3"><span class="w-9 h-9 rounded-full ${th.glass} flex items-center justify-center ${th.primaryText}">${ico('settings','w-4 h-4')}</span><span class="text-left"><div class="font-semibold text-sm ${th.primaryText}">App Settings</div><div class="${th.muted}">Theme, Sounds, Privacy Policy, Bug Report & Reviews</div></span></span><span class="${th.muted} text-base">›</span>
+            </button>
+            <button onclick="SoundFX.click(); openMigrationQR()" class="w-full ${th.glass} rounded-2xl p-3.5 flex items-center justify-between">
+              <span class="flex items-center gap-3"><span class="w-9 h-9 rounded-full ${th.glass} flex items-center justify-center ${th.primaryText}">${ico('qr','w-4 h-4')}</span><span class="text-left"><div class="font-semibold ${th.primaryText}">Easy Device Migration</div><div class="${th.muted}">Transfer Gmail Vault key via QR</div></span></span><span class="${th.muted} text-base">›</span>
+            </button>
+          </div>
+          <div class="pt-1 flex justify-center"><button onclick="SoundFX.lock(); openScreen('auth')" class="px-6 py-2.5 rounded-full ${th.glass} text-xs font-semibold uppercase tracking-widest ${th.muted}">Log Out</button></div>
+        </div>`;
+    }
+
+    function renderEditProfile(th) {
+      return `
+        <div class="p-4 pb-16 space-y-4 text-xs">
+          <div class="${th.glass} rounded-3xl p-4 flex flex-col items-center gap-3">
+            <div class="w-16 h-16 rounded-full border-2 border-white flex items-center justify-center text-xl font-bold text-[#453722] shadow-md font-serif-display" style="background:${state.profile.avatarBg}">${state.profile.initials}</div>
+            <div class="flex items-center gap-2"><span class="${th.muted}">Avatar Tint:</span>
+              ${['#F6DFC1','#DDE2F6','#F3E0C2','#FFDAD6'].map(col=>`<button onclick="SoundFX.click(); state.profile.avatarBg='${col}'; render();" class="w-6 h-6 rounded-full border-2 ${state.profile.avatarBg===col?'border-[#453722] scale-110':'border-white'}" style="background:${col}"></button>`).join('')}
+            </div>
+          </div>
+          <div class="${th.glass} rounded-3xl p-4 space-y-3">
+            <div class="space-y-1"><label class="font-semibold ${th.muted}">Full Name</label><input id="editNameInput" type="text" value="${state.profile.name}" onfocus="focusField('editNameInput','text'); renderKeyboard();" oninput="state.profile.name=this.value; state.profile.initials=(this.value.trim().split(' ').map(w=>w[0]).join('').slice(0,2)||'U').toUpperCase();" class="w-full px-3.5 py-2.5 rounded-xl border ${th.border} ${th.inputBg}" /></div>
+            <div class="space-y-1"><label class="font-semibold ${th.muted}">Journal Bio / Tagline</label><input id="editTaglineInput" type="text" value="${state.profile.tagline}" onfocus="focusField('editTaglineInput','text'); renderKeyboard();" oninput="state.profile.tagline=this.value" class="w-full px-3.5 py-2.5 rounded-xl border ${th.border} ${th.inputBg}" /></div>
+            <div class="space-y-1"><label class="font-semibold ${th.muted}">Phone</label><input id="editPhoneInput" type="tel" value="${state.profile.phone}" onfocus="focusField('editPhoneInput','num'); renderKeyboard();" oninput="state.profile.phone=this.value" class="w-full px-3.5 py-2.5 rounded-xl border ${th.border} ${th.inputBg}" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="SoundFX.click(); state.profileView='home'; state.keyboardOpen=false; render();" class="py-2.5 rounded-2xl border ${th.border} font-semibold">Cancel</button>
+            <button onclick="SoundFX.unlock(); state.profileView='home'; state.keyboardOpen=false; toast('Profile saved!'); render();" class="py-2.5 rounded-2xl ${th.primaryBtn} font-semibold">Save Profile</button>
+          </div>
+        </div>`;
+    }
+
+    function renderSettingsView(th) {
+      return `
+        <div class="p-4 pb-20 space-y-3.5 text-xs">
+          <!-- Dark/Light Theme Switch -->
+          <div class="${th.glass} rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-full ${th.glass} flex items-center justify-center ${th.primaryText}">${ico('moon','w-4 h-4')}</span><span><div class="font-semibold ${th.primaryText}">Dark Theme (Midnight Ink)</div><div class="${th.muted}">${state.isDark?'Dark mode active':'Light paper active'}</div></span></span>
+              <button onclick="toggleDarkMode()" class="w-12 h-7 rounded-full p-1 transition flex items-center ${state.isDark?'bg-[#D9C3A6] justify-end':'bg-[#CFC5B9] justify-start'}"><span class="w-5 h-5 rounded-full bg-white shadow-sm"></span></button>
+            </div>
+            <div class="pt-2 border-t ${th.border} grid grid-cols-3 gap-1.5">
+              ${[{id:'liquid',label:'Liquid Glass'},{id:'classic',label:'Classic Paper'},{id:'citrus',label:'Sunny Citrus'}].map(opt=>`<button onclick="setLightPreset('${opt.id}')" class="py-1.5 px-2 rounded-xl border ${!state.isDark&&state.lightPreset===opt.id?th.primaryBtn+' border-transparent font-semibold':th.border}">${opt.label}</button>`).join('')}
+            </div>
+          </div>
+
+          <!-- Offline Bundled Gemma 3 1B AI Switch + Sounds + Auto Keyboard -->
+          <div class="${th.glass} rounded-2xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-full ${th.glass} flex items-center justify-center ${th.primaryText}">${ico('bot','w-4 h-4')}</span><span><div class="font-semibold ${th.primaryText}">Offline AI (Bundled Gemma 3 1B)</div><div class="${th.muted}">${state.aiEnabled ? 'Active • 100% on-device LiteRT-LM' : 'Disabled • 0 MB model RAM used'}</div></span></span>
+              <button onclick="SoundFX.click(); state.aiEnabled=!state.aiEnabled; toast(state.aiEnabled ? 'Offline Gemma 3 1B AI enabled' : 'AI disabled — model unloaded'); render();" class="w-12 h-7 rounded-full p-1 transition flex items-center ${state.aiEnabled?'bg-[#453722] justify-end':'bg-[#CFC5B9] justify-start'}"><span class="w-5 h-5 rounded-full bg-white shadow-sm"></span></button>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t ${th.border}">
+              <span class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-full ${th.glass} flex items-center justify-center ${th.primaryText}">${ico('sound','w-4 h-4')}</span><span><div class="font-semibold ${th.primaryText}">Custom Click & Unlock Sounds</div><div class="${th.muted}">Tactile tap & vault chime</div></span></span>
+              <button onclick="state.soundsEnabled=!state.soundsEnabled; if(state.soundsEnabled) SoundFX.unlock(); render();" class="w-12 h-7 rounded-full p-1 transition flex items-center ${state.soundsEnabled?'bg-[#453722] justify-end':'bg-[#CFC5B9] justify-start'}"><span class="w-5 h-5 rounded-full bg-white shadow-sm"></span></button>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t ${th.border}">
+              <span class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-full ${th.glass} flex items-center justify-center ${th.primaryText}">${ico('keyboard','w-4 h-4')}</span><span><div class="font-semibold ${th.primaryText}">Auto-Open Keyboard</div><div class="${th.muted}">Auto-focus text screens</div></span></span>
+              <button onclick="SoundFX.click(); state.autoKeyboard=!state.autoKeyboard; render();" class="w-12 h-7 rounded-full p-1 transition flex items-center ${state.autoKeyboard?'bg-[#453722] justify-end':'bg-[#CFC5B9] justify-start'}"><span class="w-5 h-5 rounded-full bg-white shadow-sm"></span></button>
+            </div>
+          </div>
+
+          <!-- NEW: Privacy Policy, Bug Report, Reviews & Suggestions -->
+          <div class="${th.glass} rounded-2xl p-4 space-y-2.5">
+            <div class="font-semibold ${th.primaryText}">Legal, Support & Community Feedback</div>
+            <button onclick="SoundFX.click(); state.profileView='privacy'; render();" class="w-full py-2.5 px-3 rounded-xl border ${th.border} flex items-center justify-between">
+              <span class="flex items-center gap-2.5">${ico('privacy','w-4 h-4')}<span>Privacy Policy (Zero-Knowledge)</span></span><span>›</span>
+            </button>
+            <button onclick="SoundFX.click(); state.profileView='bug_report'; render(); focusField('bugDescInput','text'); renderKeyboard();" class="w-full py-2.5 px-3 rounded-xl border ${th.border} flex items-center justify-between">
+              <span class="flex items-center gap-2.5">${ico('bug','w-4 h-4')}<span>Report a Bug</span></span><span>›</span>
+            </button>
+            <button onclick="SoundFX.click(); state.profileView='reviews'; render(); focusField('reviewInput','text'); renderKeyboard();" class="w-full py-2.5 px-3 rounded-xl border ${th.border} flex items-center justify-between">
+              <span class="flex items-center gap-2.5">${ico('star','w-4 h-4')}<span>Reviews & Suggestions</span></span><span>›</span>
+            </button>
+          </div>
+        </div>`;
+    }
+
+    function renderPrivacyPolicy(th) {
+      return `
+        <div class="p-4 pb-20 space-y-3 text-xs">
+          <div class="${th.glass} rounded-3xl p-4 space-y-3 leading-relaxed">
+            <div class="flex items-center gap-2 font-serif-display text-lg font-bold ${th.primaryText}">${ico('privacy','w-5 h-5')}<span>Zero-Knowledge Privacy Policy</span></div>
+            <p class="${th.muted}"><b>1. On-Device Encryption:</b> All diary entries, photos, locations, people notes, and to-dos are encrypted locally with SQLCipher & AES-256-GCM using your Gmail-salted Argon2id key.</p>
+            <p class="${th.muted}"><b>2. Own Google Drive Storage:</b> Encrypted backups go strictly into your personal Google Drive <code>appDataFolder</code>. Our Oracle Cloud servers never store your plaintext journal.</p>
+            <p class="${th.muted}"><b>3. 100% Offline Bundled AI:</b> When enabled, journal rewriting, summaries, mood reflections, weekly recaps, and Ask My Journal run locally on-device using bundled Google Gemma 3 1B weights (LiteRT-LM) — zero cloud AI APIs. You can switch AI off anytime in App Settings.</p>
+            <p class="${th.muted}"><b>4. Gemma Terms & Prohibited Use:</b> Bundled Gemma weights are governed by Google's Gemma Terms of Use and Prohibited Use Policy (no illegal, harmful, or deceptive misuse).</p>
+            <p class="${th.muted}"><b>5. Account Control:</b> You can export your encrypted vault or permanently delete your account metadata anytime.</p>
+          </div>
+        </div>`;
+    }
+
+    function renderBugReport(th) {
+      return `
+        <div class="p-4 pb-20 space-y-3 text-xs">
+          <div class="${th.glass} rounded-3xl p-4 space-y-3">
+            <div class="flex items-center gap-2 font-serif-display text-lg font-bold ${th.primaryText}">${ico('bug','w-5 h-5')}<span>Report a Bug</span></div>
+            <div class="space-y-1">
+              <label class="font-semibold ${th.muted}">Category</label>
+              <select onchange="state.bugForm.category=this.value" class="w-full px-3 py-2 rounded-xl border ${th.border} ${th.inputBg}">
+                ${['AI Bot / Recap','Own GDrive Sync','Mail OTP / Login','UI / Theme','Birthday WhatsApp'].map(c=>`<option value="${c}" ${state.bugForm.category===c?'selected':''}>${c}</option>`).join('')}
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="font-semibold ${th.muted}">Severity</label>
+              <div class="grid grid-cols-3 gap-1.5">
+                ${['Low','Medium','Critical'].map(s=>`<button onclick="SoundFX.click(); state.bugForm.severity='${s}'; render();" class="py-1.5 rounded-xl border ${state.bugForm.severity===s?th.primaryBtn+' border-transparent font-semibold':th.border}">${s}</button>`).join('')}
+              </div>
+            </div>
+            <div class="space-y-1">
+              <label class="font-semibold ${th.muted}">What happened?</label>
+              <textarea id="bugDescInput" rows="4" placeholder="Describe steps to reproduce..." onfocus="focusField('bugDescInput','text'); renderKeyboard();" oninput="state.bugForm.desc=this.value" class="w-full p-3 rounded-xl border ${th.border} ${th.inputBg}">${state.bugForm.desc}</textarea>
+            </div>
+            <label class="flex items-center justify-between">
+              <span>Include anonymized device & app version</span>
+              <input type="checkbox" ${state.bugForm.includeMeta?'checked':''} onchange="state.bugForm.includeMeta=!state.bugForm.includeMeta" class="accent-[#453722]"/>
+            </label>
+            <button onclick="submitBug()" class="w-full py-2.5 rounded-2xl ${th.primaryBtn} font-semibold">Submit Bug to Admin Panel</button>
+          </div>
+        </div>`;
+    }
+
+    function submitBug() {
+      SoundFX.unlock();
+      state.bugForm.desc = '';
+      state.keyboardOpen = false;
+      state.profileView = 'settings';
+      toast('Bug Ticket #BG-204 sent to Admin!');
+      render();
+    }
+
+    function renderReviewsPage(th) {
+      return `
+        <div class="p-4 pb-20 space-y-3 text-xs">
+          <div class="${th.glass} rounded-3xl p-4 space-y-3">
+            <div class="flex items-center gap-2 font-serif-display text-lg font-bold ${th.primaryText}">${ico('star','w-5 h-5')}<span>Reviews & Suggestions</span></div>
+            <div class="space-y-1">
+              <label class="font-semibold ${th.muted}">Your Rating</label>
+              <div class="flex gap-2">
+                ${[1,2,3,4,5].map(n=>`<button onclick="SoundFX.click(); state.reviewForm.stars=${n}; render();" class="w-9 h-9 rounded-xl border ${n<=state.reviewForm.stars?th.primaryBtn+' border-transparent':th.border} flex items-center justify-center">${ico('star','w-4 h-4')}</button>`).join('')}
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              ${['Suggestion','App Review'].map(t=>`<button onclick="SoundFX.click(); state.reviewForm.type='${t}'; render();" class="py-1.5 rounded-xl border ${state.reviewForm.type===t?th.primaryBtn+' border-transparent font-semibold':th.border}">${t}</button>`).join('')}
+            </div>
+            <textarea id="reviewInput" rows="4" placeholder="Share a feature idea or review..." onfocus="focusField('reviewInput','text'); renderKeyboard();" oninput="state.reviewForm.text=this.value" class="w-full p-3 rounded-xl border ${th.border} ${th.inputBg}">${state.reviewForm.text}</textarea>
+            <button onclick="submitReview()" class="w-full py-2.5 rounded-2xl ${th.primaryBtn} font-semibold">Send Feedback</button>
+          </div>
+        </div>`;
+    }
+
+    function submitReview() {
+      SoundFX.unlock();
+      state.reviewForm.text = '';
+      state.keyboardOpen = false;
+      state.profileView = 'settings';
+      toast('Thank you! Review sent to team.');
+      render();
+    }
+
+    function renderAuth(th) {
+      if (state.authStep === 'input') {
+        return `<div class="p-5 flex flex-col justify-between min-h-full"><div class="pt-5 text-center space-y-2"><h2 class="font-serif-display text-2xl font-bold ${th.primaryText}">Reflections</h2><p class="text-xs ${th.muted}">Cozy Paper AI Journal • Zero-Knowledge</p></div><div class="${th.glass} rounded-3xl p-4 space-y-3 my-4"><button onclick="SoundFX.unlock(); toast('Google OIDC verified!'); openScreen('vault_setup')" class="w-full py-2.5 rounded-2xl ${th.glass} font-semibold text-xs">Continue with Google</button><input id="authEmailField" type="email" value="${state.email}" onfocus="focusField('authEmailField','text'); renderKeyboard();" oninput="state.email=this.value" class="w-full px-3.5 py-2.5 rounded-2xl border ${th.border} ${th.inputBg} text-xs" /><button onclick="SoundFX.click(); state.authStep='otp'; render(); focusField('otpField','num'); renderKeyboard();" class="w-full py-2.5 rounded-2xl ${th.primaryBtn} text-xs font-semibold">Send 6-Digit Mail OTP</button></div><div class="${th.glass} rounded-2xl p-3 text-xs ${th.muted}">Encrypted with your Gmail key & synced to own Google Drive.</div></div>`;
+      }
+      return `<div class="p-5 space-y-4"><button onclick="SoundFX.click(); state.authStep='input'; state.keyboardOpen=false; render()" class="text-xs ${th.primaryText} font-semibold">← Back</button><div class="${th.glass} rounded-3xl p-5 space-y-4"><h2 class="font-serif-display text-xl font-bold ${th.primaryText}">Verify Mail OTP</h2><input id="otpField" type="text" maxlength="6" placeholder="482910" value="${state.otpInput}" onfocus="focusField('otpField','num'); renderKeyboard();" oninput="state.otpInput=this.value" class="w-full text-center tracking-[0.45em] font-mono text-lg py-3 rounded-2xl border ${th.border} ${th.inputBg}" /><button onclick="SoundFX.unlock(); state.keyboardOpen=false; openScreen('vault_setup')" class="w-full py-2.5 rounded-2xl ${th.primaryBtn} text-xs font-semibold">Verify & Continue</button></div></div>`;
+    }
+
+    function renderVaultSetup(th) {
+      return `<div class="p-5 space-y-4"><button onclick="SoundFX.click(); openScreen('auth')" class="text-xs ${th.primaryText} font-semibold">← Back</button><div class="${th.glass} rounded-3xl p-5 space-y-4"><h2 class="font-serif-display text-xl font-bold ${th.primaryText}">Gmail Vault Key</h2><input id="vaultPassField" type="password" value="cozy-journal-secret" onfocus="focusField('vaultPassField','text'); renderKeyboard();" class="w-full px-3.5 py-2.5 rounded-2xl border ${th.border} ${th.inputBg} text-xs" /><button onclick="SoundFX.unlock(); openScreen('main','diary')" class="w-full py-2.5 rounded-2xl ${th.primaryBtn} text-xs font-semibold">Unlock & Enter Journal</button></div></div>`;
+    }
+
+    function renderLock(th) {
+      return `<div class="p-6 flex flex-col items-center justify-center min-h-full text-center space-y-4"><div class="w-16 h-16 rounded-full ${th.glass} flex items-center justify-center ${th.primaryText}">${ico('lock','w-7 h-7')}</div><h2 class="font-serif-display text-xl font-bold ${th.primaryText}">Journal Locked</h2><div class="flex gap-3">${[0,1,2,3].map(i=>`<div class="w-3.5 h-3.5 rounded-full border ${th.border} ${state.pinInput.length>i?'bg-[#453722]':''}"></div>`).join('')}</div><div class="grid grid-cols-3 gap-2.5 w-52">${[1,2,3,4,5,6,7,8,9].map(n=>`<button onclick="tapPin('${n}')" class="h-11 rounded-2xl ${th.glass} text-sm font-semibold">${n}</button>`).join('')}<button onclick="SoundFX.unlock(); openScreen('main','diary')" class="h-11 rounded-2xl ${th.glass} flex items-center justify-center ${th.primaryText}">${ico('bio','w-5 h-5')}</button><button onclick="tapPin('0')" class="h-11 rounded-2xl ${th.glass} text-sm font-semibold">0</button><button onclick="SoundFX.click(); state.pinInput=''; render()" class="h-11 rounded-2xl ${th.glass} text-xs font-semibold">CLR</button></div></div>`;
+    }
+
+    function tapPin(n) { SoundFX.click(); state.pinInput += n; if (state.pinInput.length >= 4) { state.pinInput = ''; SoundFX.unlock(); toast('Journal Unlocked!'); openScreen('main','diary'); } else render(); }
+    function syncNow() { state.gdriveSyncing = true; render(); setTimeout(() => { state.gdriveSyncing = false; state.lastSync = 'Just now'; SoundFX.unlock(); toast('Encrypted backup uploaded to GDrive'); render(); }, 800); }
+    function openMigrationQR() { const th = T(); openModal(`<div class="space-y-3 text-center text-xs"><div class="flex justify-between items-center"><h3 class="font-serif-display text-lg font-bold">Easy Device Migration</h3><button onclick="SoundFX.click(); closeModal()" class="${th.muted}">Close ✕</button></div><div class="w-32 h-32 mx-auto rounded-2xl bg-white p-2.5 grid grid-cols-5 gap-1 border ${th.border}">${Array.from({length:25}).map((_,i)=>`<div class="${i%2===0||i%5===0?'bg-[#453722]':'bg-[#EDE7E3]'} rounded-xs"></div>`).join('')}</div><button onclick="SoundFX.unlock(); closeModal(); toast('Migration ready!')" class="w-full py-2.5 rounded-2xl ${th.primaryBtn} font-semibold">Done</button></div>`); }
+
+    renderGuides();
+    render();
+  </script>
+</body>
+</html>

@@ -1,0 +1,359 @@
+<!DOCTYPE html><html lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Reflections - Diary</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500;600;700&amp;family=Hanken+Grotesk:wght@400;500;600;700&amp;family=Nothing+You+Could+Do&amp;display=swap" rel="stylesheet">
+<style>
+        /* Tonal Layering & Soft Ambient Shadows */
+        .glass-panel {
+            background: rgba(254, 248, 244, 0.4);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            box-shadow: 0 8px 32px 0 rgba(108, 92, 68, 0.1);
+        }
+        
+        .dark .glass-panel {
+            background: rgba(50, 48, 46, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
+        }
+
+        /* Fluid Background */
+        .fluid-bg {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            z-index: -1;
+            background: linear-gradient(135deg, #fef8f4 0%, #f3ede9 100%);
+            overflow: hidden;
+        }
+        
+        .fluid-bg::before, .fluid-bg::after {
+            content: '';
+            position: absolute;
+            width: 600px;
+            height: 600px;
+            border-radius: 50%;
+            filter: blur(80px);
+            opacity: 0.5;
+            animation: float 20s infinite ease-in-out alternate;
+        }
+        
+        .fluid-bg::before {
+            background: rgba(246, 223, 193, 0.6);
+            top: -100px;
+            left: -100px;
+        }
+        
+        .fluid-bg::after {
+            background: rgba(221, 226, 246, 0.6);
+            bottom: -100px;
+            right: -100px;
+            animation-delay: -10s;
+        }
+        
+        @keyframes float {
+            0% { transform: translate(0, 0) scale(1); }
+            100% { transform: translate(50px, 50px) scale(1.1); }
+        }
+
+        /* Horizontal lines for notebook aesthetic */
+        .notebook-lines {
+            background-image: repeating-linear-gradient(
+                transparent,
+                transparent 31px,
+                rgba(126, 118, 108, 0.1) 31px,
+                rgba(126, 118, 108, 0.1) 32px
+            );
+            background-attachment: local;
+            line-height: 32px;
+        }
+
+        /* Gutter */
+        .notebook-gutter {
+            border-left: 2px solid rgba(126, 118, 108, 0.2);
+            position: relative;
+        }
+        .notebook-gutter::after {
+            content: '';
+            position: absolute;
+            left: 28px;
+            top: 0;
+            bottom: 0;
+            width: 1px;
+            background-color: rgba(186, 26, 26, 0.2); /* Subtle red accent line */
+        }
+        
+        .handwriting-font {
+            font-family: 'Nothing You Could Do', cursive;
+        }
+        
+        /* Ensure content stays above noise */
+        .content-layer {
+            position: relative;
+            z-index: 1;
+        }
+    </style>
+<script id="tailwind-config">
+  tailwind.config = {
+    darkMode: "class",
+    theme: {
+      extend: {
+        "colors": {
+                "on-error": "#ffffff",
+                "on-secondary": "#ffffff",
+                "surface-variant": "#e7e1de",
+                "secondary": "#6a5d45",
+                "surface-container-highest": "#e7e1de",
+                "surface-tint": "#6c5c44",
+                "on-tertiary-fixed-variant": "#414756",
+                "on-primary-fixed-variant": "#53452e",
+                "tertiary-fixed": "#dde2f6",
+                "on-primary-fixed": "#251a07",
+                "background": "#fef8f4",
+                "on-primary-container": "#d5c0a3",
+                "on-tertiary-container": "#bdc2d5",
+                "inverse-surface": "#32302e",
+                "secondary-container": "#f0ddbf",
+                "error-container": "#ffdad6",
+                "error": "#ba1a1a",
+                "on-tertiary-fixed": "#151b29",
+                "on-secondary-fixed": "#241a07",
+                "surface-container": "#f3ede9",
+                "surface-bright": "#fef8f4",
+                "outline-variant": "#cfc5b9",
+                "surface-container-low": "#f9f2ef",
+                "on-tertiary": "#ffffff",
+                "on-primary": "#ffffff",
+                "on-secondary-fixed-variant": "#51452f",
+                "outline": "#7e766c",
+                "surface-container-high": "#ede7e3",
+                "tertiary-container": "#4a5060",
+                "inverse-primary": "#d9c3a6",
+                "secondary-fixed-dim": "#d6c4a7",
+                "on-error-container": "#93000a",
+                "primary-container": "#5d4e37",
+                "tertiary": "#333948",
+                "on-secondary-container": "#6f6149",
+                "surface-container-lowest": "#ffffff",
+                "on-surface-variant": "#4c463d",
+                "tertiary-fixed-dim": "#c0c6d9",
+                "on-surface": "#1d1b19",
+                "primary-fixed": "#f6dfc1",
+                "secondary-fixed": "#f3e0c2",
+                "surface": "#fef8f4",
+                "primary-fixed-dim": "#d9c3a6",
+                "on-background": "#1d1b19",
+                "surface-dim": "#dfd9d5",
+                "primary": "#453722",
+                "inverse-on-surface": "#f6f0ec"
+        },
+        "borderRadius": {
+                "DEFAULT": "1rem",
+                "lg": "2rem",
+                "xl": "3rem",
+                "full": "9999px"
+        },
+        "spacing": {
+                "section-margin": "64px",
+                "element-gap": "16px",
+                "unit": "8px",
+                "container-padding": "24px"
+        },
+        "fontFamily": {
+                "headline-lg": [
+                        "EB Garamond"
+                ],
+                "headline-lg-mobile": [
+                        "EB Garamond"
+                ],
+                "label-sm": [
+                        "Hanken Grotesk"
+                ],
+                "headline-xl": [
+                        "EB Garamond"
+                ],
+                "body-md": [
+                        "Hanken Grotesk"
+                ]
+        },
+        "fontSize": {
+                "headline-lg": [
+                        "32px",
+                        {
+                                "lineHeight": "1.2",
+                                "fontWeight": "500"
+                        }
+                ],
+                "headline-lg-mobile": [
+                        "28px",
+                        {
+                                "lineHeight": "1.2",
+                                "fontWeight": "500"
+                        }
+                ],
+                "label-sm": [
+                        "12px",
+                        {
+                                "lineHeight": "1.0",
+                                "letterSpacing": "0.05em",
+                                "fontWeight": "600"
+                        }
+                ],
+                "headline-xl": [
+                        "48px",
+                        {
+                                "lineHeight": "1.1",
+                                "letterSpacing": "-0.02em",
+                                "fontWeight": "600"
+                        }
+                ],
+                "body-md": [
+                        "16px",
+                        {
+                                "lineHeight": "1.6",
+                                "fontWeight": "400"
+                        }
+                ]
+        }
+},
+    },
+  }
+</script>
+<style data-stitch-css-vh="08cd4b111bbde276===
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  ">
+    body {
+      min-height: max(884px, 884px);
+    }
+  </style>
+</head>
+<body class="text-on-background min-h-[884px] flex flex-col font-body-md pb-32" data-stitch-vh="min-h-[884px]===min-h-screen">
+<div class="fluid-bg"></div>
+<!-- TopAppBar -->
+<header class="glass-panel w-full top-0 sticky z-40">
+<div class="flex justify-between items-center px-container-padding py-unit max-w-[720px] mx-auto">
+<button aria-label="menu" class="text-on-surface-variant hover:opacity-80 transition-opacity active:scale-95 transition-transform w-12 h-12 flex items-center justify-center rounded-full glass-panel">
+<span class="material-symbols-outlined" style="font-variation-settings: &#39;FILL&#39; 0;">menu</span>
+</button>
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-primary">Reflections</h1>
+<button aria-label="search" class="text-on-surface-variant hover:opacity-80 transition-opacity active:scale-95 transition-transform w-12 h-12 flex items-center justify-center rounded-full glass-panel">
+<span class="material-symbols-outlined" style="font-variation-settings: &#39;FILL&#39; 0;">search</span>
+</button>
+</div>
+</header>
+<!-- Main Canvas -->
+<main class="flex-grow content-layer w-full max-w-[720px] mx-auto px-container-padding pt-element-gap flex flex-col gap-element-gap">
+<!-- Entry 1 -->
+<article class="glass-panel rounded-lg p-6 relative overflow-hidden flex flex-col gap-4">
+<!-- Accent strip -->
+<div class="absolute left-0 top-0 bottom-0 w-[4px] bg-secondary-fixed"></div>
+<header class="flex justify-between items-start mb-2 pl-4 border-b border-outline-variant/30 pb-2">
+<time class="handwriting-font text-2xl text-primary">October 24th, 2023</time>
+<div class="text-on-surface-variant flex gap-2">
+<span class="material-symbols-outlined text-[18px]">partly_cloudy_day</span>
+<span class="material-symbols-outlined text-[18px]">mood</span>
+</div>
+</header>
+<div class="notebook-gutter pl-10 pr-2">
+<div class="notebook-lines font-body-md text-body-md text-on-surface-variant min-h-[150px]">
+                    Today felt unusually quiet. The morning mist hung low over the hills, making the walk down to the cafe feel like moving through a dream. I spent two hours just sketching the espresso machine and listening to the ambient hum of conversations. 
+                    <br><br>
+                    Sometimes I think these slow days are the ones that actually build the foundation for everything else. I need to remember this feeling when things get frantic next week.
+                </div>
+</div>
+<!-- Bookmark -->
+<div class="absolute top-0 right-6 w-8 h-12 bg-primary/80 backdrop-blur-sm flex justify-center items-end pb-1 shadow-sm border border-white/20" style="clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 85%, 0 100%);">
+<span class="material-symbols-outlined text-white text-[16px]">push_pin</span>
+</div>
+</article>
+<!-- Entry 2 -->
+<article class="glass-panel rounded-lg p-6 relative overflow-hidden flex flex-col gap-4">
+<!-- Accent strip -->
+<div class="absolute left-0 top-0 bottom-0 w-[4px] bg-tertiary-fixed"></div>
+<header class="flex justify-between items-start mb-2 pl-4 border-b border-outline-variant/30 pb-2">
+<time class="handwriting-font text-2xl text-primary">October 22nd, 2023</time>
+<div class="text-on-surface-variant flex gap-2">
+<span class="material-symbols-outlined text-[18px]">rainy</span>
+<span class="material-symbols-outlined text-[18px]">sentiment_satisfied</span>
+</div>
+</header>
+<div class="notebook-gutter pl-10 pr-2">
+<div class="notebook-lines font-body-md text-body-md text-on-surface-variant min-h-[150px]">
+                    Read three chapters of that new novel. It&#39;s fascinating how the author builds tension just through the descriptions of the architecture. It made me look at my own apartment differently. 
+                    <br><br>
+                    Note to self: start paying more attention to the structural details of spaces. Maybe bring the camera next time I go downtown.
+                </div>
+</div>
+<div class="pl-10 mt-2 grid grid-cols-2 gap-2">
+<div class="aspect-square bg-surface-variant/50 rounded-DEFAULT overflow-hidden relative shadow-sm border border-white/30">
+<img class="w-full h-full object-cover mix-blend-multiply opacity-90" data-alt="A close up, slightly blurry, moody photograph of rain droplets on a cafe window pane, looking out onto a blurred street scene in soft muted browns and greys, evoking a cozy, introspective rainy day aesthetic." src="https://lh3.googleusercontent.com/aida/ALJJyrBaM_2dXnWq0M-1I2_ea3gV8TuU75bJjSM3kP7UR7lZatA9ubsiq5RqdQQpIo2YSemmGjC7fAYwQrcYqvb2dDLUfd6dgwhLizAlaASUmLxZJ52PhmrNbb_SdxuW_75ghY0H_5IqoijiytBru8sA4-UJ_i6AUz-QBMOZ-p-F9J-SwNbBew4QxBeUNGhckF8uJEFv6hQhfnHjLZQxN-m2lmNSGIK28Z8TK-5OCR5vqUCFQRtkIg">
+</div>
+</div>
+</article>
+</main>
+<!-- FAB -->
+<button class="fixed bottom-24 right-container-padding glass-panel bg-primary-container/80 text-on-primary-container w-14 h-14 rounded-full flex items-center justify-center shadow-lg hover:opacity-90 active:scale-95 transition-all z-40 md:right-[calc(50%-360px+24px)]">
+<span class="material-symbols-outlined text-3xl">add</span>
+</button>
+<!-- BottomNavBar -->
+<nav class="glass-panel fixed bottom-0 w-full z-50 md:hidden border-t-0 rounded-t-lg rounded-b-none shadow-[0px_-8px_32px_rgba(108,92,68,0.1)]">
+<ul class="flex justify-around items-center px-container-padding pb-6 pt-3">
+<!-- Active: Diary -->
+<li>
+<a class="flex flex-col items-center justify-center text-primary after:content-[&#39;&#39;] after:w-1 after:h-1 after:bg-primary after:rounded-full after:mt-1 hover:text-primary transition-colors active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined mb-1 text-[24px] stroke-1" style="font-variation-settings: &#39;wght&#39; 300;">auto_stories</span>
+<span class="font-label-sm text-label-sm">Diary</span>
+</a>
+</li>
+<!-- Inactive: Todos -->
+<li>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary transition-colors active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined mb-1 text-[24px]" style="font-variation-settings: &#39;wght&#39; 300;">checklist</span>
+<span class="font-label-sm text-label-sm">Todos</span>
+</a>
+</li>
+<!-- Inactive: Events -->
+<li>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary transition-colors active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined mb-1 text-[24px]" style="font-variation-settings: &#39;wght&#39; 300;">calendar_today</span>
+<span class="font-label-sm text-label-sm">Events</span>
+</a>
+</li>
+<!-- Inactive: Settings -->
+<li>
+<a class="flex flex-col items-center justify-center text-on-surface-variant hover:text-primary transition-colors active:scale-90 duration-200" href="#">
+<span class="material-symbols-outlined mb-1 text-[24px]" style="font-variation-settings: &#39;wght&#39; 300;">settings</span>
+<span class="font-label-sm text-label-sm">Settings</span>
+</a>
+</li>
+</ul>
+</nav>
+<!-- Desktop Sidebar (Hidden on mobile) -->
+<aside class="hidden md:flex fixed left-0 top-0 bottom-0 w-64 glass-panel border-r-0 rounded-r-lg rounded-l-none flex-col py-10 px-6 gap-8 z-30">
+<!-- Logo spacing -->
+<div class="h-14"></div>
+<nav class="flex flex-col gap-4">
+<a class="flex items-center gap-4 text-primary glass-panel bg-surface-container/50 rounded-DEFAULT px-4 py-3 font-label-sm text-label-sm shadow-sm" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: &#39;wght&#39; 300;">auto_stories</span>
+<span>Diary</span>
+</a>
+<a class="flex items-center gap-4 text-on-surface-variant hover:bg-surface-container/30 rounded-DEFAULT px-4 py-3 font-label-sm text-label-sm transition-colors" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: &#39;wght&#39; 300;">checklist</span>
+<span>Todos</span>
+</a>
+<a class="flex items-center gap-4 text-on-surface-variant hover:bg-surface-container/30 rounded-DEFAULT px-4 py-3 font-label-sm text-label-sm transition-colors" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: &#39;wght&#39; 300;">calendar_today</span>
+<span>Events</span>
+</a>
+<a class="flex items-center gap-4 text-on-surface-variant hover:bg-surface-container/30 rounded-DEFAULT px-4 py-3 font-label-sm text-label-sm transition-colors mt-auto" href="#">
+<span class="material-symbols-outlined" style="font-variation-settings: &#39;wght&#39; 300;">settings</span>
+<span>Settings</span>
+</a>
+</nav>
+</aside>
+</body></html>
