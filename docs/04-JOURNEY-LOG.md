@@ -77,3 +77,20 @@
 - **Lessons / Preventative Guardrails:**
   - ...
 ```
+
+---
+
+### Chapter 8 — Google OAuth, BigRock/Cloudflare DNS Discovery & GitHub Actions APK Build (`2026-12-06`)
+- **Goal / Tracklist IDs:** `P5-05b`, `P7-01`, `P8-01`, `P8-02`, `P8-04`
+- **What Was Built / Commands Run:**
+  - Enabled **Google Drive API** and created Web OAuth 2.0 Client (`669760015721-fillg5frtbamqt98te99r9j3hm6r768u.apps.googleusercontent.com`) in Google Cloud Console (`project-6eeb2da5-a227-4126-b7a`) with `drive.appdata` scope; wired `GOOGLE_CLIENT_ID` into `/opt/daily-diary-ai/.env` on `129.225.124.171` and restarted `daily-diary-api`.
+  - Audited BigRock (`myorders.bigrock.in`), identifying `vikalabs.in` and its delegated Cloudflare nameservers (`bart.ns.cloudflare.com`, `celine.ns.cloudflare.com`) plus Titan Professional Email (`mx1.titan.email`, `mx2.titan.email`).
+  - Pushed repository to private GitHub repo `vkenterprisesltd725-maker/daily-diary-ai` and ran CI builds to compile and download `releases/android/app-debug.apk` (`42,624,721` bytes).
+- **Problems Faced & Solutions Applied:**
+  1. **J-19 — Non-existent KSP version & missing Android resources/Activity superclass:** Switched KSP from nonexistent `2.3.0-1.0.31` to standalone KSP `2.3.4` (`kotlin 2.3.21`), added `gradle.properties` (`android.useAndroidX=true`), switched `MainActivity` from `ComponentActivity` to `FragmentActivity` for `BiometricPrompt`, updated `litertlm-android` calls to `Backend.GPU()` / `Backend.CPU()`, and added adaptive launcher icons + `app_icon_512.png`.
+  2. **J-20 — GitHub CLI missing `workflow` OAuth scope:** Pushed code without `.github/workflows/ci-and-apk.yml` over git HTTPS, then committed the workflow file through the signed-in GitHub web session (`760dd68`, `67d32f1`).
+  3. **J-21 — `android-actions/setup-android@v3` failed fetching legacy `tools` package:** Replaced it in `.github/workflows/ci-and-apk.yml` with direct `sdkmanager --licenses` acceptance on the runner's preinstalled Android SDK.
+  4. **J-22 — Kotlin 2.3 DSL & nested KDoc block comment syntax errors:** Migrated deprecated `kotlinOptions { jvmTarget = "17" }` to `kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }` (`e02c02f`) and removed `/*` inside `/api/v1/*` inside `BackendApiClient.kt` KDoc (`f143248`).
+- **Verification / Test Evidence:**
+  - GitHub Actions Run `47681244909`: `api-and-admin` passed (`1m5s`), `android-apk` passed (`2m40s`, compiling `:core:ai:test` + `:app:assembleDebug` including `liblitertlm_jni.so` and `libsqlcipher.so`).
+  - Downloaded `releases/android/app-debug.apk` (`42,624,721` bytes, SHA-256 verified) and re-verified `http://129.225.124.171/healthz` (`HTTP 200`, `db: healthy`, `redis: healthy`) and `http://129.225.124.171/` (`HTTP 200`).

@@ -68,7 +68,7 @@
 - [x] `P5-03` Implement Diary Search + Auto-Keyboard + Person/Location filtering
 - [x] `P5-04` Implement Encrypted Photo references (`DiaryEntryEntity.photosCsv`)
 - [x] `P5-05a` Scaffold offline bundled **Gemma 3 1B INT4 (LiteRT-LM)** Gradle + `:core:ai` (`AIService`, `LocalGemmaService`, `LocalJournalRetriever`, `AiPreferences` On/Off toggle) & write `docs/05-OFFLINE-GEMMA-REPORT.md`
-- [ ] `P5-05b` Place `gemma3-1b-it-int4.litertlm` weights & verbatim `GEMMA_TERMS_OF_USE.txt`, compile APK/AAB with Android SDK/CI, and run 4 GB RAM latency/PSS benchmarks on device
+- [/] `P5-05b` Debug APK (`app-debug.apk`, `42,624,721` bytes) compiled via CI (`47681244909`) with `:core:ai:test` + `litertlm-android:0.19.1`; remaining: bundle `gemma3-1b-it-int4.litertlm` weights in AAB/PAD & benchmark 4 GB device RAM/latency
 - [x] `P5-05` Connect **AIService** to **Journal Entry Rewriting & Text Formatting Toolbar**
 - [x] `P5-06` Connect **AIService** to **Daily Summary**, **Mood Reflection**, and **Ask My Journal** (via `LocalJournalRetriever`)
 - [x] `P5-07` Implement **AI Weekly Recap Section** wired to `AIService.generateWeeklyRecap`
@@ -88,7 +88,7 @@
 ---
 
 ## Phase 7: Own Google Drive Sync & Easy Device Migration (`apps/android`)
-- [ ] `P7-01` Wire Google Drive REST API v3 OAuth consent & live token exchange in `GDriveSyncWorker`
+- [/] `P7-01` Enable Google Drive API & create OAuth Web Client ID (`Daily Diary AI Backend` on Google Cloud `project-6eeb2da5-a227-4126-b7a`) + wire `GOOGLE_CLIENT_ID` on OCI; remaining: live Credential Manager Android OAuth client SHA-1 once release-signed
 - [x] `P7-02` Implement `WorkManager` `GDriveSyncWorker` encrypted SQLCipher snapshot staging
 - [x] `P7-03` Implement Vault header sync & QR migration token backend endpoints (`/vault/header`, `/vault/migration-token`)
 - [x] `P7-04` Implement Profile Own GDrive Sync button & Wi-Fi toggle
@@ -97,6 +97,6 @@
 
 ## Phase 8: Hardening, QA, CI/CD & Production Launch
 - [x] `P8-01` Setup GitHub Actions CI/CD (`.github/workflows/ci-and-apk.yml`: API tests, Admin build, Android APK build)
-- [ ] `P8-02` Security Audit & Android APK compile on JDK 17 + Android SDK (`:core:ai:test :app:assembleDebug`)
-- [ ] `P8-03` Play Store readiness: Data Safety form, verbatim Gemma Terms, Release keystore signing
-- [ ] `P8-04` Provision OCI Always-Free VMs (`infra/oci/OCI-SETUP-RUNBOOK.md`) & run `0001_init/migration.sql`
+- [x] `P8-02` Security Audit & Android APK compile on JDK 17 + Android SDK (`47681244909`: `:core:ai:test` + `:app:assembleDebug` -> `releases/android/app-debug.apk`)
+- [ ] `P8-03` Play Store readiness: Data Safety form, verbatim Gemma Terms, Release keystore signing, Cloudflare DNS (`vikalabs.in`) HTTPS + SMTP
+- [x] `P8-04` Provision OCI Always-Free VMs (`daily-diary-app-node` `129.225.124.171` + Private `daily-diary-db-node` `10.0.1.37`) & run `0001_init/migration.sql`
