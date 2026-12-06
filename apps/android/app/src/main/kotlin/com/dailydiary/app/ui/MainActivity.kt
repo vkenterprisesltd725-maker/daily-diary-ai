@@ -4,28 +4,46 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.biometric.BiometricPrompt
-import androidx.fragment.app.FragmentActivity
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import com.dailydiary.app.R
+import com.dailydiary.app.theme.CozyAuraBackground
+import com.dailydiary.app.theme.CozyPalette
 import com.dailydiary.app.theme.DailyDiaryTheme
 import com.dailydiary.app.ui.screens.AuthScreen
 import com.dailydiary.app.ui.screens.DiaryHubScreen
@@ -36,7 +54,6 @@ import com.dailydiary.app.ui.screens.TodosScreen
 import com.dailydiary.app.ui.screens.VaultSetupScreen
 
 class MainActivity : FragmentActivity() {
-    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val vm = JournalViewModel(applicationContext)
@@ -59,123 +76,156 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
-                when (vm.gate) {
-                    AppGate.AUTH -> AuthScreen(vm)
-                    AppGate.VAULT_SETUP -> VaultSetupScreen(vm)
-                    AppGate.LOCKED -> LockScreen(
-                        vm = vm,
-                        onBiometricRequest = { triggerBiometricPrompt(vm) }
-                    )
-                    AppGate.MAIN -> {
-                        val title = when (vm.currentTab) {
-                            MainTab.DIARY -> "Reflections"
-                            MainTab.TODOS -> "Tasks"
-                            MainTab.EVENTS -> "Calendar"
-                            MainTab.PROFILE -> when (vm.profileSubView) {
-                                ProfileSubView.HOME -> "Profile"
-                                ProfileSubView.EDIT_PROFILE -> "Edit Profile"
-                                ProfileSubView.APP_SETTINGS -> "App Settings"
-                                ProfileSubView.PRIVACY_POLICY -> "Privacy & Licenses"
-                                ProfileSubView.BUG_REPORT -> "Report a Bug"
-                                ProfileSubView.REVIEWS -> "Reviews & Ideas"
+                CozyAuraBackground(darkTheme = vm.darkTheme, preset = vm.lightPreset) {
+                    when (vm.gate) {
+                        AppGate.AUTH -> AuthScreen(vm)
+                        AppGate.VAULT_SETUP -> VaultSetupScreen(vm)
+                        AppGate.LOCKED -> LockScreen(
+                            vm = vm,
+                            onBiometricRequest = { triggerBiometricPrompt(vm) }
+                        )
+                        AppGate.MAIN -> {
+                            val title = when (vm.currentTab) {
+                                MainTab.DIARY -> "Reflections"
+                                MainTab.TODOS -> "Tasks"
+                                MainTab.EVENTS -> "Calendar"
+                                MainTab.PROFILE -> when (vm.profileSubView) {
+                                    ProfileSubView.HOME -> "Profile"
+                                    ProfileSubView.EDIT_PROFILE -> "Edit Profile"
+                                    ProfileSubView.APP_SETTINGS -> "App Settings"
+                                    ProfileSubView.PRIVACY_POLICY -> "Privacy Policy"
+                                    ProfileSubView.BUG_REPORT -> "Report a Bug"
+                                    ProfileSubView.REVIEWS -> "Reviews & Ideas"
+                                }
                             }
-                        }
 
-                        Scaffold(
-                            snackbarHost = { SnackbarHost(snackbarHostState) },
-                            topBar = {
-                                CenterAlignedTopAppBar(
-                                    title = { Text(title) },
-                                    navigationIcon = {
-                                        // Lock button ONLY on Diary section
-                                        if (vm.currentTab == MainTab.DIARY) {
-                                            TextButton(onClick = {
-                                                vm.soundPlayer.playVaultLock()
-                                                vm.gate = AppGate.LOCKED
-                                            }) { Text("Lock") }
-                                        } else if (vm.currentTab == MainTab.PROFILE && vm.profileSubView != ProfileSubView.HOME) {
-                                            TextButton(onClick = {
-                                                vm.soundPlayer.playPaperClick()
-                                                vm.profileSubView = when (vm.profileSubView) {
-                                                    ProfileSubView.PRIVACY_POLICY,
-                                                    ProfileSubView.BUG_REPORT,
-                                                    ProfileSubView.REVIEWS -> ProfileSubView.APP_SETTINGS
-                                                    else -> ProfileSubView.HOME
-                                                }
-                                            }) { Text("Back") }
+                            Scaffold(
+                                containerColor = Color.Transparent,
+                                snackbarHost = { SnackbarHost(snackbarHostState) },
+                                topBar = {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .statusBarsPadding()
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        // Lock icon strictly ONLY on Diary section; Back button on nested Profile pages
+                                        when {
+                                            vm.currentTab == MainTab.DIARY -> {
+                                                TopActionCircleButton(
+                                                    iconRes = R.drawable.ic_lock,
+                                                    contentDesc = "Lock Journal",
+                                                    darkTheme = vm.darkTheme,
+                                                    onClick = {
+                                                        vm.soundPlayer.playVaultLock()
+                                                        vm.gate = AppGate.LOCKED
+                                                    }
+                                                )
+                                            }
+                                            vm.currentTab == MainTab.PROFILE && vm.profileSubView != ProfileSubView.HOME -> {
+                                                TopActionCircleButton(
+                                                    iconRes = R.drawable.ic_back,
+                                                    contentDesc = "Back",
+                                                    darkTheme = vm.darkTheme,
+                                                    onClick = {
+                                                        vm.soundPlayer.playPaperClick()
+                                                        vm.profileSubView = when (vm.profileSubView) {
+                                                            ProfileSubView.PRIVACY_POLICY,
+                                                            ProfileSubView.BUG_REPORT,
+                                                            ProfileSubView.REVIEWS -> ProfileSubView.APP_SETTINGS
+                                                            else -> ProfileSubView.HOME
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                            else -> Spacer(Modifier.size(40.dp))
                                         }
-                                    },
-                                    actions = {
-                                        // Search button ONLY on Diary section
+
+                                        Text(
+                                            text = title,
+                                            fontFamily = FontFamily.Serif,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 21.sp,
+                                            color = MaterialTheme.colorScheme.onBackground
+                                        )
+
+                                        // Search icon strictly ONLY on Diary section
                                         if (vm.currentTab == MainTab.DIARY) {
-                                            TextButton(onClick = {
-                                                vm.soundPlayer.playPaperClick()
-                                                vm.diarySearchOpen = !vm.diarySearchOpen
-                                                vm.diarySubView = DiarySubView.PAGES
-                                            }) { Text("Search") }
+                                            TopActionCircleButton(
+                                                iconRes = R.drawable.ic_search,
+                                                contentDesc = "Search Diary",
+                                                darkTheme = vm.darkTheme,
+                                                onClick = {
+                                                    vm.soundPlayer.playPaperClick()
+                                                    vm.diarySearchOpen = !vm.diarySearchOpen
+                                                    vm.diarySubView = DiarySubView.PAGES
+                                                }
+                                            )
+                                        } else {
+                                            Spacer(Modifier.size(40.dp))
                                         }
                                     }
-                                )
-                            },
-                            bottomBar = {
-                                NavigationBar {
-                                    MainTab.entries.forEach { tab ->
-                                        val label = when (tab) {
-                                            MainTab.DIARY -> "Diary"
-                                            MainTab.TODOS -> "Todos"
-                                            MainTab.EVENTS -> "Events"
-                                            MainTab.PROFILE -> "Profile"
+                                },
+                                bottomBar = {
+                                    CozyBottomNavBar(
+                                        selectedTab = vm.currentTab,
+                                        darkTheme = vm.darkTheme,
+                                        onSelect = { tab ->
+                                            vm.soundPlayer.playPaperClick()
+                                            vm.currentTab = tab
+                                            if (tab == MainTab.PROFILE) vm.profileSubView = ProfileSubView.HOME
                                         }
-                                        NavigationBarItem(
-                                            selected = vm.currentTab == tab,
+                                    )
+                                },
+                                floatingActionButton = {
+                                    if (vm.currentTab == MainTab.DIARY && vm.diarySubView == DiarySubView.PAGES) {
+                                        FloatingActionButton(
                                             onClick = {
                                                 vm.soundPlayer.playPaperClick()
-                                                vm.currentTab = tab
-                                                if (tab == MainTab.PROFILE) vm.profileSubView = ProfileSubView.HOME
+                                                val nextNum = (vm.entries.maxOfOrNull { it.pageNumber } ?: 0) + 1
+                                                vm.entries = listOf(
+                                                    DiaryPageUi(
+                                                        id = "e$nextNum",
+                                                        pageNumber = nextNum,
+                                                        dateLabel = "Today",
+                                                        weather = "23°C Clear",
+                                                        mood = "Inspired",
+                                                        location = "Home Desk",
+                                                        title = "New Journal Page",
+                                                        body = "",
+                                                        pinned = true,
+                                                        peopleIds = emptyList(),
+                                                        photoNames = emptyList()
+                                                    )
+                                                ) + vm.entries
+                                                vm.currentPageIndex = 0
                                             },
-                                            icon = { Text(label.take(1)) },
-                                            label = { Text(label) }
-                                        )
-                                    }
-                                }
-                            },
-                            floatingActionButton = {
-                                if (vm.currentTab == MainTab.DIARY && vm.diarySubView == DiarySubView.PAGES) {
-                                    FloatingActionButton(onClick = {
-                                        vm.soundPlayer.playPaperClick()
-                                        val nextNum = (vm.entries.maxOfOrNull { it.pageNumber } ?: 0) + 1
-                                        vm.entries = listOf(
-                                            DiaryPageUi(
-                                                id = "e$nextNum",
-                                                pageNumber = nextNum,
-                                                dateLabel = "Today",
-                                                weather = "23°C Clear",
-                                                mood = "Inspired",
-                                                location = "Home Desk",
-                                                title = "New Journal Page",
-                                                body = "",
-                                                pinned = true,
-                                                peopleIds = emptyList(),
-                                                photoNames = emptyList()
+                                            shape = CircleShape,
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_add),
+                                                contentDescription = "New Diary Page",
+                                                modifier = Modifier.size(22.dp)
                                             )
-                                        ) + vm.entries
-                                        vm.currentPageIndex = 0
-                                    }) {
-                                        Row { Spacer(Modifier.width(4.dp)); Text("+"); Spacer(Modifier.width(4.dp)) }
+                                        }
                                     }
                                 }
-                            }
-                        ) { padding ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(padding)
-                            ) {
-                                when (vm.currentTab) {
-                                    MainTab.DIARY -> DiaryHubScreen(vm)
-                                    MainTab.TODOS -> TodosScreen(vm)
-                                    MainTab.EVENTS -> EventsAndBirthdaysScreen(vm)
-                                    MainTab.PROFILE -> ProfileAndSettingsHubScreen(vm)
+                            ) { padding ->
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(padding)
+                                ) {
+                                    when (vm.currentTab) {
+                                        MainTab.DIARY -> DiaryHubScreen(vm)
+                                        MainTab.TODOS -> TodosScreen(vm)
+                                        MainTab.EVENTS -> EventsAndBirthdaysScreen(vm)
+                                        MainTab.PROFILE -> ProfileAndSettingsHubScreen(vm)
+                                    }
                                 }
                             }
                         }
@@ -195,14 +245,110 @@ class MainActivity : FragmentActivity() {
                     vm.soundPlayer.playVaultUnlock()
                     vm.gate = AppGate.MAIN
                 }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    if (errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON && errorCode != BiometricPrompt.ERROR_USER_CANCELED) {
+                        vm.statusMessage = errString.toString()
+                    }
+                }
             }
         )
         prompt.authenticate(
             BiometricPrompt.PromptInfo.Builder()
                 .setTitle("Unlock Daily Diary AI")
-                .setSubtitle("Authenticate to decrypt SQLCipher vault")
+                .setSubtitle("Authenticate to decrypt your SQLCipher journal")
                 .setNegativeButtonText("Use PIN")
                 .build()
         )
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun TopActionCircleButton(
+    iconRes: Int,
+    contentDesc: String,
+    darkTheme: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        shape = CircleShape,
+        color = if (darkTheme) CozyPalette.MidnightSurface.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.4f)),
+        shadowElevation = 2.dp
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = contentDesc,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun CozyBottomNavBar(
+    selectedTab: MainTab,
+    darkTheme: Boolean,
+    onSelect: (MainTab) -> Unit
+) {
+    val bg = if (darkTheme) CozyPalette.MidnightSurface.copy(alpha = 0.94f) else Color(0xFFFDF8F4).copy(alpha = 0.94f)
+    Surface(
+        color = bg,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.35f)),
+        shadowElevation = 8.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val items = listOf(
+                Triple(MainTab.DIARY, "Diary", R.drawable.ic_diary),
+                Triple(MainTab.TODOS, "Todos", R.drawable.ic_todos),
+                Triple(MainTab.EVENTS, "Events", R.drawable.ic_events),
+                Triple(MainTab.PROFILE, "Profile", R.drawable.ic_profile)
+            )
+            items.forEach { (tab, label, iconRes) ->
+                val selected = selectedTab == tab
+                val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onSelect(tab) }
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = label,
+                        tint = tint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = label,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = tint
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Surface(
+                        modifier = Modifier.size(if (selected) 5.dp else 0.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary
+                    ) {}
+                }
+            }
+        }
     }
 }

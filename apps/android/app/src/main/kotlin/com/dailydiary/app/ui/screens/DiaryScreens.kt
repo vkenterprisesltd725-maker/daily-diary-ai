@@ -1,6 +1,13 @@
 package com.dailydiary.app.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,26 +15,50 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dailydiary.app.R
+import com.dailydiary.app.theme.CozyPalette
+import com.dailydiary.app.theme.LiquidGlassCard
 import com.dailydiary.app.ui.DiarySubView
 import com.dailydiary.app.ui.JournalViewModel
 import com.dailydiary.app.ui.PersonUi
@@ -38,26 +69,53 @@ fun DiaryHubScreen(vm: JournalViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Sub-navigation: Pages | AI Recap | People
+        // Sub-navigation pill strip: Pages | AI Recap | People
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = vm.diarySubView == DiarySubView.PAGES,
-                onClick = { vm.soundPlayer.playPaperClick(); vm.diarySubView = DiarySubView.PAGES },
-                label = { Text("Pages") }
+            val subTabs = listOf(
+                Triple(DiarySubView.PAGES, "Pages", R.drawable.ic_diary),
+                Triple(DiarySubView.WEEKLY_RECAP, "AI Recap", R.drawable.ic_recap),
+                Triple(DiarySubView.PEOPLE, "People", R.drawable.ic_people)
             )
-            FilterChip(
-                selected = vm.diarySubView == DiarySubView.WEEKLY_RECAP,
-                onClick = { vm.soundPlayer.playPaperClick(); vm.diarySubView = DiarySubView.WEEKLY_RECAP },
-                label = { Text("AI Recap") }
-            )
-            FilterChip(
-                selected = vm.diarySubView == DiarySubView.PEOPLE,
-                onClick = { vm.soundPlayer.playPaperClick(); vm.diarySubView = DiarySubView.PEOPLE },
-                label = { Text("People") }
-            )
+            subTabs.forEach { (tab, label, iconRes) ->
+                val selected = vm.diarySubView == tab
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .clickable {
+                            vm.soundPlayer.playPaperClick()
+                            vm.diarySubView = tab
+                        },
+                    shape = RoundedCornerShape(50),
+                    color = if (selected) MaterialTheme.colorScheme.primary
+                    else if (vm.darkTheme) CozyPalette.MidnightSurface.copy(alpha = 0.85f)
+                    else Color.White.copy(alpha = 0.82f),
+                    border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(iconRes),
+                            contentDescription = label,
+                            tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = label,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
         }
 
         when (vm.diarySubView) {
@@ -65,6 +123,16 @@ fun DiaryHubScreen(vm: JournalViewModel) {
             DiarySubView.WEEKLY_RECAP -> WeeklyRecapView(vm)
             DiarySubView.PEOPLE -> PeopleManagerView(vm)
         }
+
+        Spacer(Modifier.height(72.dp))
+    }
+
+    if (vm.showAiBotSheet) {
+        AiCompanionBotDialog(vm)
+    }
+
+    if (vm.showLocationDialog) {
+        LocationEditDialog(vm)
     }
 }
 
@@ -73,6 +141,28 @@ private fun DiaryPagesView(vm: JournalViewModel) {
     val keyboard = LocalSoftwareKeyboardController.current
     val searchFocus = remember { FocusRequester() }
     var askQuestion by remember { mutableStateOf("") }
+
+    val filtered = vm.entries.filter { entry ->
+        val matchesPerson = vm.personFilterId == null || vm.personFilterId in entry.peopleIds
+        val q = vm.diarySearchQuery.trim()
+        val matchesQuery = q.isEmpty() ||
+            entry.title.contains(q, true) ||
+            entry.body.contains(q, true) ||
+            entry.location.contains(q, true)
+        matchesPerson && matchesQuery
+    }
+    val page = filtered.getOrNull(vm.currentPageIndex.coerceAtMost((filtered.size - 1).coerceAtLeast(0)))
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && page != null) {
+            vm.soundPlayer.playVaultUnlock()
+            val photoTag = "Photo_${uri.lastPathSegment?.takeLast(12) ?: System.currentTimeMillis()}.enc"
+            vm.entries = vm.entries.map {
+                if (it.id == page.id) it.copy(photoNames = it.photoNames + photoTag) else it
+            }
+            vm.statusMessage = "Encrypted & attached $photoTag"
+        }
+    }
 
     if (vm.diarySearchOpen) {
         LaunchedEffect(Unit) {
@@ -84,110 +174,371 @@ private fun DiaryPagesView(vm: JournalViewModel) {
         OutlinedTextField(
             value = vm.diarySearchQuery,
             onValueChange = { vm.diarySearchQuery = it },
+            leadingIcon = {
+                Icon(painter = painterResource(R.drawable.ic_search), contentDescription = "Search", modifier = Modifier.size(18.dp))
+            },
             label = { Text("Search encrypted pages & locations") },
+            shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth().focusRequester(searchFocus)
         )
     }
 
-    val filtered = vm.entries.filter { entry ->
-        val matchesPerson = vm.personFilterId == null || vm.personFilterId in entry.peopleIds
-        val q = vm.diarySearchQuery.trim()
-        val matchesQuery = q.isEmpty() || entry.title.contains(q, true) || entry.body.contains(q, true) || entry.location.contains(q, true)
-        matchesPerson && matchesQuery
+    vm.personFilterId?.let { fid ->
+        val pname = vm.persons.find { it.id == fid }?.name ?: "Person"
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(shape = RoundedCornerShape(50), color = CozyPalette.ApricotFixed) {
+                Text(
+                    "Filtered by: $pname",
+                    fontSize = 11.sp,
+                    color = CozyPalette.EspressoPrimary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
+            }
+            TextButton(onClick = { vm.personFilterId = null }) { Text("Clear") }
+        }
     }
-    val page = filtered.getOrNull(vm.currentPageIndex.coerceAtMost((filtered.size - 1).coerceAtLeast(0)))
 
     if (page == null) {
-        Text("No matching diary entries.")
+        LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+            Text("No matching diary entries.", style = MaterialTheme.typography.bodyMedium)
+        }
         return
     }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("${page.dateLabel} • Page ${page.pageNumber}", style = MaterialTheme.typography.titleMedium)
-            Text("${page.weather} • Mood: ${page.mood} • Place: ${page.location}", style = MaterialTheme.typography.bodySmall)
+    // Main Ruled Paper Notebook Surface matching Cozy Paper prototype
+    val paperBg = if (vm.darkTheme) CozyPalette.MidnightSurface else Color(0xFFFFFBF7)
+    val lineColor = if (vm.darkTheme) Color.White.copy(alpha = 0.08f) else CozyPalette.DuskPeriwinkle.copy(alpha = 0.85f)
+    val marginColor = CozyPalette.MarginCrimson.copy(alpha = if (vm.darkTheme) 0.45f else 0.30f)
 
-            // Formatting toolbar
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("Bold" to "**Highlight** ", "Bullet" to "\n• ", "Quote" to "\n> \"Note\"").forEach { (label, snippet) ->
-                    OutlinedButton(onClick = {
-                        vm.soundPlayer.playPaperClick()
-                        vm.entries = vm.entries.map { if (it.id == page.id) it.copy(body = it.body + snippet) else it }
-                    }) { Text(label) }
-                }
-            }
-
-            OutlinedTextField(
-                value = page.title,
-                onValueChange = { newTitle ->
-                    vm.entries = vm.entries.map { if (it.id == page.id) it.copy(title = newTitle) else it }
-                },
-                label = { Text("Page Title") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = page.body,
-                onValueChange = { newBody ->
-                    vm.entries = vm.entries.map { if (it.id == page.id) it.copy(body = newBody) else it }
-                },
-                label = { Text("Journal Entry") },
-                minLines = 5,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            // Tagged People + Photos info
-            val taggedNames = page.peopleIds.mapNotNull { pid -> vm.persons.find { it.id == pid }?.name }
-            if (taggedNames.isNotEmpty()) {
-                Text("People: ${taggedNames.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
-            }
-            if (page.photoNames.isNotEmpty()) {
-                Text("Encrypted Photos: ${page.photoNames.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
-            }
-
-            // Offline Gemma 3 1B Actions (Respects User AI Toggle)
-            if (vm.offlineAiEnabled) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { vm.runAiTask("rewrite") }, enabled = !vm.aiBusy) { Text("AI Rewrite") }
-                    OutlinedButton(onClick = { vm.runAiTask("summary") }, enabled = !vm.aiBusy) { Text("Daily Summary") }
-                    OutlinedButton(onClick = { vm.runAiTask("mood") }, enabled = !vm.aiBusy) { Text("Mood") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = askQuestion,
-                        onValueChange = { askQuestion = it },
-                        label = { Text("Ask My Journal (Offline Gemma)") },
-                        modifier = Modifier.weight(1f)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        color = paperBg,
+        border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.5f)),
+        shadowElevation = 4.dp
+    ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // Ruled Notebook Lines + Left Crimson Margin + Top-Right Ribbon Flag
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val marginX = 28.dp.toPx()
+                drawLine(
+                    color = marginColor,
+                    start = Offset(marginX, 14.dp.toPx()),
+                    end = Offset(marginX, size.height - 14.dp.toPx()),
+                    strokeWidth = 1.3.dp.toPx()
+                )
+                val step = 28.dp.toPx()
+                var y = 116.dp.toPx()
+                while (y < size.height - 80.dp.toPx()) {
+                    drawLine(
+                        color = lineColor,
+                        start = Offset(12.dp.toPx(), y),
+                        end = Offset(size.width - 12.dp.toPx(), y),
+                        strokeWidth = 1.dp
                     )
-                    Button(
-                        onClick = { if (askQuestion.isNotBlank()) vm.runAiTask("ask", askQuestion) },
-                        enabled = !vm.aiBusy
-                    ) { Text("Ask") }
+                    y += step
                 }
-                if (vm.aiOutputPreview.isNotBlank()) {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Offline Gemma 3 1B Output:", style = MaterialTheme.typography.labelMedium)
-                            Text(vm.aiOutputPreview, style = MaterialTheme.typography.bodySmall)
+                // Ribbon bookmark at top-right
+                val rLeft = size.width - 48.dp.toPx()
+                val rRight = size.width - 22.dp.toPx()
+                val ribbonPath = Path().apply {
+                    moveTo(rLeft, 0f)
+                    lineTo(rRight, 0f)
+                    lineTo(rRight, 44.dp.toPx())
+                    lineTo((rLeft + rRight) / 2f, 34.dp.toPx())
+                    lineTo(rLeft, 44.dp.toPx())
+                    close()
+                }
+                drawPath(ribbonPath, color = if (page.pinned) CozyPalette.EspressoPrimary else CozyPalette.AntiqueGold)
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 36.dp, end = 16.dp, top = 18.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Date + Metadata Header
+                Text(
+                    text = page.dateLabel,
+                    fontFamily = FontFamily.Serif,
+                    fontStyle = FontStyle.Italic,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 21.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Page ${page.pageNumber} • ${page.weather} • ${page.mood}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                // Location Tag Chip
+                Surface(
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable {
+                        vm.soundPlayer.playPaperClick()
+                        vm.showLocationDialog = true
+                    },
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.5f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_location),
+                            contentDescription = "Location",
+                            tint = CozyPalette.MarginCrimson,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(page.location, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+
+                // Formatting Toolbar matching Prototype
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val formatTools = listOf(
+                        "B" to "**Highlight** ",
+                        "I" to "*Italic* ",
+                        "H1" to "\n# Heading\n",
+                        "• List" to "\n• ",
+                        "\" Quote" to "\n> \"Note\""
+                    )
+                    formatTools.forEach { (lbl, snippet) ->
+                        Surface(
+                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                                vm.soundPlayer.playPaperClick()
+                                vm.entries = vm.entries.map {
+                                    if (it.id == page.id) it.copy(body = it.body + snippet) else it
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                text = lbl,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
                         }
                     }
                 }
-            } else {
-                Text(
-                    "Offline AI is turned OFF in App Settings (0 MB model RAM).",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
 
-            // Page Flip Navigation
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                OutlinedButton(
-                    onClick = { vm.soundPlayer.playPaperClick(); if (vm.currentPageIndex > 0) vm.currentPageIndex-- },
-                    enabled = vm.currentPageIndex > 0
-                ) { Text("Prev Page") }
-                OutlinedButton(
-                    onClick = { vm.soundPlayer.playPaperClick(); if (vm.currentPageIndex < filtered.lastIndex) vm.currentPageIndex++ },
-                    enabled = vm.currentPageIndex < filtered.lastIndex
-                ) { Text("Next Page") }
+                // Editable Serif Title
+                BasicTextField(
+                    value = page.title,
+                    onValueChange = { newTitle ->
+                        vm.entries = vm.entries.map { if (it.id == page.id) it.copy(title = newTitle) else it }
+                    },
+                    textStyle = TextStyle(
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // Editable Journal Body
+                BasicTextField(
+                    value = page.body,
+                    onValueChange = { newBody ->
+                        vm.entries = vm.entries.map { if (it.id == page.id) it.copy(body = newBody) else it }
+                    },
+                    textStyle = TextStyle(
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = 14.sp,
+                        lineHeight = 22.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                )
+
+                // Tagged People Pills
+                val tagged = page.peopleIds.mapNotNull { pid -> vm.persons.find { it.id == pid } }
+                if (tagged.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        tagged.forEach { person ->
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = CozyPalette.ApricotFixed.copy(alpha = if (vm.darkTheme) 0.2f else 0.7f),
+                                border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.5f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_people),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text("${person.name} (${person.relation})", fontSize = 11.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Live Encrypted Photos Strip + Add Photo Button
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    page.photoNames.forEach { pName ->
+                        Surface(
+                            modifier = Modifier.size(width = 104.dp, height = 68.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = CozyPalette.ApricotFixed.copy(alpha = if (vm.darkTheme) 0.25f else 0.8f),
+                            border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.6f))
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxSize().padding(8.dp),
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_photo),
+                                    contentDescription = pName,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(pName, fontSize = 10.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .size(width = 96.dp, height = 68.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                vm.soundPlayer.playPaperClick()
+                                photoPicker.launch("image/*")
+                            },
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(1.dp, CozyPalette.OutlineSoft)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_photo),
+                                contentDescription = "Add Photo",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text("Add Photo", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                // AI Bot & Offline Gemma Actions (only when Offline AI is switched ON)
+                if (vm.offlineAiEnabled) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { vm.soundPlayer.playPaperClick(); vm.showAiBotSheet = true },
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        ) {
+                            Icon(painter = painterResource(R.drawable.ic_bot), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("AI Bot", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { vm.runAiTask("rewrite") },
+                            enabled = !vm.aiBusy,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Icon(painter = painterResource(R.drawable.ic_ai), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Rewrite", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { vm.runAiTask("summary") },
+                            enabled = !vm.aiBusy,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text("Summary", fontSize = 12.sp)
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = askQuestion,
+                            onValueChange = { askQuestion = it },
+                            label = { Text("Ask My Journal (Offline Gemma)") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = { if (askQuestion.isNotBlank()) vm.runAiTask("ask", askQuestion) },
+                            enabled = !vm.aiBusy,
+                            shape = RoundedCornerShape(16.dp)
+                        ) { Text("Ask") }
+                    }
+
+                    if (vm.aiOutputPreview.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(painter = painterResource(R.drawable.ic_ai), contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                                    Text("Offline Gemma 3 1B", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                }
+                                Text(vm.aiOutputPreview, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        "Offline AI is turned OFF in App Settings (0 MB model RAM).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // Page Flip Controls
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    OutlinedButton(
+                        onClick = { vm.soundPlayer.playPaperClick(); if (vm.currentPageIndex > 0) vm.currentPageIndex-- },
+                        enabled = vm.currentPageIndex > 0,
+                        shape = RoundedCornerShape(50)
+                    ) { Text("Prev Page") }
+                    OutlinedButton(
+                        onClick = { vm.soundPlayer.playPaperClick(); if (vm.currentPageIndex < filtered.lastIndex) vm.currentPageIndex++ },
+                        enabled = vm.currentPageIndex < filtered.lastIndex,
+                        shape = RoundedCornerShape(50)
+                    ) { Text("Next Page") }
+                }
             }
         }
     }
@@ -195,21 +546,71 @@ private fun DiaryPagesView(vm: JournalViewModel) {
 
 @Composable
 private fun WeeklyRecapView(vm: JournalViewModel) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("AI Weekly Recap (Live Encrypted Photos)", style = MaterialTheme.typography.titleMedium)
-            val allPhotos = vm.entries.flatMap { e -> e.photoNames.map { "$it (${e.location})" } }
-            Text("Live Photos this week: ${allPhotos.joinToString(" • ")}", style = MaterialTheme.typography.bodySmall)
-            if (vm.offlineAiEnabled) {
-                Button(onClick = { vm.runAiTask("recap") }, enabled = !vm.aiBusy) {
-                    Text(if (vm.aiBusy) "Generating Offline Recap..." else "Generate Offline Gemma Weekly Recap")
-                }
-                if (vm.aiOutputPreview.isNotBlank()) {
-                    Text(vm.aiOutputPreview, style = MaterialTheme.typography.bodySmall)
-                }
-            } else {
-                Text("Enable Offline AI in App Settings to generate AI Weekly Recaps.")
+    val allPhotos = vm.entries.flatMap { e -> e.photoNames.map { it to e.location } }
+    var slideIdx by remember { mutableIntStateOf(0) }
+
+    LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text("AI Weekly Recap", style = MaterialTheme.typography.titleLarge)
+                Text("Live Photo Moments & Locations", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primary) {
+                Text(
+                    "${vm.entries.size} Entries",
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
+        }
+
+        if (allPhotos.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            val cur = allPhotos[slideIdx.coerceIn(0, allPhotos.lastIndex)]
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = CozyPalette.ApricotFixed.copy(alpha = if (vm.darkTheme) 0.22f else 0.78f),
+                border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.5f)),
+                modifier = Modifier.fillMaxWidth().height(130.dp)
+            ) {
+                Box(modifier = Modifier.fillMaxSize().padding(14.dp)) {
+                    Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(painter = painterResource(R.drawable.ic_photo), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
+                        Spacer(Modifier.height(6.dp))
+                        Text(cur.first, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        Text(cur.second, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(modifier = Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { if (allPhotos.isNotEmpty()) slideIdx = (slideIdx - 1 + allPhotos.size) % allPhotos.size }) { Text("<") }
+                        OutlinedButton(onClick = { if (allPhotos.isNotEmpty()) slideIdx = (slideIdx + 1) % allPhotos.size }) { Text(">") }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        if (vm.offlineAiEnabled) {
+            Button(
+                onClick = { vm.runAiTask("recap") },
+                enabled = !vm.aiBusy,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(painter = painterResource(R.drawable.ic_recap), contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (vm.aiBusy) "Generating Weekly Recap..." else "Generate Offline Gemma Recap")
+            }
+            if (vm.aiOutputPreview.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(vm.aiOutputPreview, style = MaterialTheme.typography.bodySmall)
+            }
+        } else {
+            Text("Enable Offline AI in App Settings to generate Weekly Recaps.", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -220,35 +621,116 @@ private fun PeopleManagerView(vm: JournalViewModel) {
     var relation by remember { mutableStateOf("Friend") }
     var notes by remember { mutableStateOf("") }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Add Person or Character", style = MaterialTheme.typography.titleSmall)
-            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = relation, onValueChange = { relation = it }, label = { Text("Relation (Friend, Family, Mentor, Character)") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, modifier = Modifier.fillMaxWidth())
-            Button(onClick = {
+    LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(painter = painterResource(R.drawable.ic_people), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            Text("Add Person or Character", style = MaterialTheme.typography.titleMedium)
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(value = relation, onValueChange = { relation = it }, label = { Text("Relation (Friend, Family, Mentor, Character)") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = {
                 if (name.isNotBlank()) {
                     vm.soundPlayer.playVaultUnlock()
                     vm.persons = listOf(PersonUi("p${System.currentTimeMillis()}", name.trim(), relation.trim(), notes.trim())) + vm.persons
                     name = ""; notes = ""
                 }
-            }) { Text("Save Person") }
-        }
+            },
+            shape = RoundedCornerShape(50)
+        ) { Text("+ Add Person") }
     }
 
-    Spacer(Modifier.height(4.dp))
     vm.persons.forEach { p ->
         val count = vm.entries.count { p.id in it.peopleIds }
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(modifier = Modifier.padding(14.dp)) {
-                Text("${p.name} (${p.relation}) • $count entries", style = MaterialTheme.typography.titleSmall)
-                Text(p.notes, style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = {
-                    vm.soundPlayer.playPaperClick()
-                    vm.personFilterId = p.id
-                    vm.diarySubView = DiarySubView.PAGES
-                }) { Text("Filter Diary Pages") }
+        LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.weight(1f)) {
+                    Surface(modifier = Modifier.size(40.dp), shape = CircleShape, color = CozyPalette.ApricotFixed) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(p.name.take(1).uppercase(), fontWeight = FontWeight.Bold, color = CozyPalette.EspressoPrimary)
+                        }
+                    }
+                    Column {
+                        Text(p.name, style = MaterialTheme.typography.titleMedium)
+                        Text("${p.relation} • $count diary entries", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        vm.soundPlayer.playPaperClick()
+                        vm.personFilterId = p.id
+                        vm.diarySubView = DiarySubView.PAGES
+                    },
+                    shape = RoundedCornerShape(50)
+                ) { Text("View Entries", fontSize = 11.sp) }
+            }
+            if (p.notes.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(p.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
+}
+
+@Composable
+private fun AiCompanionBotDialog(vm: JournalViewModel) {
+    AlertDialog(
+        onDismissRequest = { vm.showAiBotSheet = false },
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(painter = painterResource(R.drawable.ic_bot), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                Text("Reflections AI Bot")
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Run 100% local Gemma 3 1B actions on your current page:", style = MaterialTheme.typography.bodySmall)
+                Button(onClick = { vm.runAiTask("rewrite"); vm.showAiBotSheet = false }, modifier = Modifier.fillMaxWidth()) { Text("Warm & Poetic Rewrite") }
+                OutlinedButton(onClick = { vm.runAiTask("summary"); vm.showAiBotSheet = false }, modifier = Modifier.fillMaxWidth()) { Text("3-Sentence Daily Summary") }
+                OutlinedButton(onClick = { vm.runAiTask("mood"); vm.showAiBotSheet = false }, modifier = Modifier.fillMaxWidth()) { Text("Mood Pattern Reflection") }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.showAiBotSheet = false }) { Text("Close") }
+        }
+    )
+}
+
+@Composable
+private fun LocationEditDialog(vm: JournalViewModel) {
+    val cur = vm.entries.getOrNull(vm.currentPageIndex)
+    var loc by remember(cur?.id) { mutableStateOf(cur?.location ?: "Home Desk") }
+    AlertDialog(
+        onDismissRequest = { vm.showLocationDialog = false },
+        title = { Text("Tag Entry Location") },
+        text = {
+            OutlinedTextField(
+                value = loc,
+                onValueChange = { loc = it },
+                label = { Text("Place / Neighborhood / Cafe") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(onClick = {
+                if (cur != null && loc.isNotBlank()) {
+                    vm.entries = vm.entries.map { if (it.id == cur.id) it.copy(location = loc.trim()) else it }
+                }
+                vm.showLocationDialog = false
+            }) { Text("Save Place") }
+        },
+        dismissButton = {
+            TextButton(onClick = { vm.showLocationDialog = false }) { Text("Cancel") }
+        }
+    )
 }

@@ -1,10 +1,30 @@
 package com.dailydiary.app.theme
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 enum class JournalThemePreset { LIQUID_GLASS, CLASSIC_PAPER, SUNNY_CITRUS }
 
@@ -29,6 +49,7 @@ object CozyPalette {
 
     val MidnightCanvas = Color(0xFF181614)
     val MidnightSurface = Color(0xFF23201D)
+    val MidnightGlass = Color(0xFF2A2622)
     val MidnightText = Color(0xFFF6F0EC)
     val WhatsAppGreen = Color(0xFF25D366)
     val SuccessGreen = Color(0xFF2E7D5B)
@@ -37,14 +58,55 @@ object CozyPalette {
 private val MidnightDarkColors = darkColorScheme(
     primary = CozyPalette.AntiqueGold,
     onPrimary = Color(0xFF251A07),
+    primaryContainer = Color(0xFF3A3126),
     secondary = Color(0xFFD6C4A7),
+    secondaryContainer = Color(0xFF352F27),
     tertiary = Color(0xFFC0C6D9),
     background = CozyPalette.MidnightCanvas,
     surface = CozyPalette.MidnightSurface,
+    surfaceVariant = Color(0xFF2E2A26),
     onBackground = CozyPalette.MidnightText,
     onSurface = CozyPalette.MidnightText,
-    outline = Color(0xFF8C8378),
-    error = CozyPalette.MarginCrimson
+    onSurfaceVariant = Color(0xFFD2C7B9),
+    outline = Color(0xFF6E655B),
+    error = Color(0xFFFFB4AB)
+)
+
+private val CozyTypography = Typography(
+    headlineLarge = TextStyle(
+        fontFamily = FontFamily.Serif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 30.sp,
+        lineHeight = 36.sp
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = FontFamily.Serif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp
+    ),
+    titleLarge = TextStyle(
+        fontFamily = FontFamily.Serif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 26.sp
+    ),
+    titleMedium = TextStyle(
+        fontFamily = FontFamily.Serif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 17.sp,
+        lineHeight = 23.sp
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 14.sp,
+        lineHeight = 21.sp
+    ),
+    bodySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 12.sp,
+        lineHeight = 17.sp
+    )
 )
 
 @Composable
@@ -59,22 +121,30 @@ fun DailyDiaryTheme(
         JournalThemePreset.SUNNY_CITRUS -> lightColorScheme(
             primary = CozyPalette.CitrusPrimary,
             onPrimary = Color.White,
+            primaryContainer = Color(0xFFFFE4D6),
             secondary = CozyPalette.CitrusAccent,
+            secondaryContainer = Color(0xFFDDFBF1),
             background = CozyPalette.CitrusCanvas,
-            surface = Color.White,
+            surface = Color(0xFFFFFFFF),
+            surfaceVariant = Color(0xFFFFEFE0),
             onBackground = Color(0xFF2D2A26),
             onSurface = Color(0xFF2D2A26),
+            onSurfaceVariant = Color(0xFF635A4E),
             outline = Color(0xFFEAE4DB),
             error = CozyPalette.MarginCrimson
         )
         JournalThemePreset.CLASSIC_PAPER -> lightColorScheme(
             primary = CozyPalette.EspressoPrimary,
             onPrimary = Color.White,
+            primaryContainer = CozyPalette.ApricotFixed,
             secondary = CozyPalette.UmberSecondary,
+            secondaryContainer = Color(0xFFF3DFC5),
             background = CozyPalette.ClassicPaperCanvas,
-            surface = Color(0xFFFFF2E0),
+            surface = Color(0xFFFFF5EB),
+            surfaceVariant = Color(0xFFF6E7D7),
             onBackground = Color(0xFF221A0D),
             onSurface = Color(0xFF221A0D),
+            onSurfaceVariant = Color(0xFF5A4E3F),
             outline = CozyPalette.OutlineSoft,
             error = CozyPalette.MarginCrimson
         )
@@ -87,7 +157,8 @@ fun DailyDiaryTheme(
             tertiary = CozyPalette.SlateTertiary,
             tertiaryContainer = CozyPalette.DuskPeriwinkle,
             background = CozyPalette.CreamCanvas,
-            surface = Color(0xFFF9F2EF),
+            surface = Color(0xFFFDF8F4),
+            surfaceVariant = Color(0xFFF3ECE6),
             onBackground = CozyPalette.InkOnSurface,
             onSurface = CozyPalette.InkOnSurface,
             onSurfaceVariant = CozyPalette.InkVariant,
@@ -96,5 +167,68 @@ fun DailyDiaryTheme(
         )
     }
 
-    MaterialTheme(colorScheme = colors, content = content)
+    MaterialTheme(colorScheme = colors, typography = CozyTypography, content = content)
+}
+
+@Composable
+fun CozyAuraBackground(
+    darkTheme: Boolean,
+    preset: JournalThemePreset,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val topGlow = when {
+        darkTheme -> Color(0xFF2D241C)
+        preset == JournalThemePreset.SUNNY_CITRUS -> Color(0xFFFFD8C2)
+        else -> CozyPalette.ApricotFixed.copy(alpha = 0.72f)
+    }
+    val bottomGlow = when {
+        darkTheme -> Color(0xFF1F2430)
+        preset == JournalThemePreset.SUNNY_CITRUS -> Color(0xFFD5FAF0)
+        else -> CozyPalette.DuskPeriwinkle.copy(alpha = 0.75f)
+    }
+    val base = MaterialTheme.colorScheme.background
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(base)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(topGlow, Color.Transparent),
+                    center = Offset(120f, 140f),
+                    radius = 780f
+                )
+            )
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(bottomGlow, Color.Transparent),
+                    center = Offset(920f, 1750f),
+                    radius = 880f
+                )
+            ),
+        content = content
+    )
+}
+
+@Composable
+fun LiquidGlassCard(
+    darkTheme: Boolean,
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 24.dp,
+    containerColor: Color = if (darkTheme) CozyPalette.MidnightSurface.copy(alpha = 0.88f)
+    else Color.White.copy(alpha = 0.86f),
+    borderColor: Color = if (darkTheme) CozyPalette.OutlineSoft.copy(alpha = 0.16f)
+    else CozyPalette.OutlineSoft.copy(alpha = 0.45f),
+    contentPadding: Dp = 16.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(cornerRadius),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = if (darkTheme) 2.dp else 4.dp
+    ) {
+        Column(modifier = Modifier.padding(contentPadding), content = content)
+    }
 }

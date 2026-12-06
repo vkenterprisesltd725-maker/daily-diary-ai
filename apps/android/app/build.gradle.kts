@@ -17,9 +17,39 @@ android {
         versionName = "1.0.0"
 
         buildConfigField("String", "API_BASE_URL", "\"https://api.vikalabs.in\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"669760015721-fillg5frtbamqt98te99r9j3hm6r768u.apps.googleusercontent.com\"")
 
         ndk {
             abiFilters += listOf("arm64-v8a")
+        }
+    }
+
+    signingConfigs {
+        create("ciSigning") {
+            val ksFile = file("dailydiary-signing.p12")
+            if (ksFile.exists()) {
+                storeFile = ksFile
+                storeType = "PKCS12"
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASS") ?: "VikaDiarySign2026!"
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "dailydiary"
+                keyPassword = System.getenv("ANDROID_KEY_PASS") ?: "VikaDiarySign2026!"
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            val ksFile = file("dailydiary-signing.p12")
+            if (ksFile.exists()) {
+                signingConfig = signingConfigs.getByName("ciSigning")
+            }
+        }
+        release {
+            val ksFile = file("dailydiary-signing.p12")
+            if (ksFile.exists()) {
+                signingConfig = signingConfigs.getByName("ciSigning")
+            }
+            isMinifyEnabled = false
         }
     }
 
@@ -66,6 +96,9 @@ dependencies {
     implementation(libs.androidx.sqlite.ktx)
 
     implementation(libs.androidx.biometric)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.google.identity.googleid)
     implementation(libs.androidx.work.runtime)
     implementation(libs.okhttp)
 }

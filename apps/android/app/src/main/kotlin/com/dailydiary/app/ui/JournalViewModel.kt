@@ -1,6 +1,8 @@
 package com.dailydiary.app.ui
 
 import android.content.Context
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -80,37 +82,63 @@ class JournalViewModel(
     appContext: Context
 ) : ViewModel() {
 
-    private val aiPreferences = InMemoryAiPreferences(initialEnabled = true)
+    private val prefs = appContext.applicationContext.getSharedPreferences("daily_diary_session", Context.MODE_PRIVATE)
+    private val aiPreferences = InMemoryAiPreferences(initialEnabled = prefs.getBoolean("ai_enabled", true))
     val aiService: AIService = LocalGemmaService(appContext, aiPreferences)
     val soundPlayer = CozySoundPlayer(viewModelScope)
     val apiClient = BackendApiClient()
 
-    var gate by mutableStateOf(AppGate.MAIN)
+    val deviceId: String = Settings.Secure.getString(appContext.contentResolver, Settings.Secure.ANDROID_ID)
+        ?: "android-${Build.MODEL.filter { it.isLetterOrDigit() }}"
+    val deviceName: String = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+
+    var vaultPin by mutableStateOf(prefs.getString("vault_pin", "2580") ?: "2580")
+    var isSignedIn by mutableStateOf(prefs.getBoolean("signed_in", false))
+
+    var gate by mutableStateOf(
+        when {
+            !prefs.getBoolean("signed_in", false) -> AppGate.AUTH
+            !prefs.getBoolean("vault_ready", false) -> AppGate.VAULT_SETUP
+            else -> AppGate.LOCKED
+        }
+    )
     var currentTab by mutableStateOf(MainTab.DIARY)
     var diarySubView by mutableStateOf(DiarySubView.PAGES)
     var profileSubView by mutableStateOf(ProfileSubView.HOME)
 
-    var darkTheme by mutableStateOf(false)
+    var darkTheme by mutableStateOf(prefs.getBoolean("dark_theme", false))
     var lightPreset by mutableStateOf(JournalThemePreset.LIQUID_GLASS)
-    var soundsEnabled by mutableStateOf(true)
-    var autoKeyboardEnabled by mutableStateOf(true)
-    var flagSecureEnabled by mutableStateOf(true)
+    var soundsEnabled by mutableStateOf(prefs.getBoolean("sounds_enabled", true)).also {
+        soundPlayer.enabled = it.value
+    }
+    var autoKeyboardEnabled by mutableStateOf(prefs.getBoolean("auto_kb", true))
+    var flagSecureEnabled by mutableStateOf(prefs.getBoolean("flag_secure", true))
     var biometricLockEnabled by mutableStateOf(true)
     var wifiOnlySync by mutableStateOf(true)
-    var offlineAiEnabled by mutableStateOf(true)
+    var offlineAiEnabled by mutableStateOf(prefs.getBoolean("ai_enabled", true))
 
-    var userEmail by mutableStateOf("alex.morgan@gmail.com")
-    var displayName by mutableStateOf("Alex Morgan")
-    var tagline by mutableStateOf("Mindful journaling & daily intention")
-    var phone by mutableStateOf("+91 98765 43210")
+    var userEmail by mutableStateOf(prefs.getString("user_email", "") ?: "")
+    var displayName by mutableStateOf(prefs.getString("display_name", "Journal Author") ?: "Journal Author")
+    var tagline by mutableStateOf(prefs.getString("tagline", "Mindful journaling & daily intention") ?: "Mindful journaling & daily intention")
+    var phone by mutableStateOf(prefs.getString("phone", "+91 98765 43210") ?: "+91 98765 43210")
+
     var statusMessage by mutableStateOf<String?>(null)
+    var authBusy by mutableStateOf(false)
+    var authError by mutableStateOf<String?>(null)
     var aiOutputPreview by mutableStateOf("")
     var aiBusy by mutableStateOf(false)
+    var showAiBotSheet by mutableStateOf(false)
+    var showLocationDialog by mutableStateOf(false)
+    var showMigrationQrDialog by mutableStateOf(false)
 
     var currentPageIndex by mutableStateOf(0)
     var diarySearchOpen by mutableStateOf(false)
     var diarySearchQuery by mutableStateOf("")
     var personFilterId by mutableStateOf<String?>(null)
+
+    init {
+        apiClient.accessToken = prefs.getString("access_token", null)
+    }
 
     var persons by mutableStateOf(
         listOf(
@@ -182,19 +210,167 @@ class JournalViewModel(
         )
     )
 
+    fun signInWithGoogleToken(idToken: String) {
+        authBusy = true
+        authError = null
+        viewModelScope.launch {
+            val res = apiClient.signInWithGoogle(idToken, deviceId, deviceName)
+            authBusy = false
+            res.onSuccess { json ->
+                applyAuthResponse(json)
+                soundPlayer.playVaultUnlock()
+                gate = if (prefs.getBoolean("vault_ready", false)) AppGate.MAIN else AppGate.VAULT_SETUP
+                statusMessage = "Signed in with Google ($userEmail)"
+            }.onFailure { err ->
+                authError = "Google backend verification failed: ${err.message}"
+                statusMessage = authError
+            }
+        }
+    }
+
+    fun requestMailOtp(email: String, onSent: () -> Unit) {
+        if (!email.contains("@")) {
+            authError = "Enter a valid email address"
+            return
+        }
+        authBusy = true
+        authError = null
+        viewModelScope.launch {
+            val res = apiClient.requestMailOtp(email.trim())
+            authBusy = false
+            res.onSuccess {
+                soundPlayer.playPaperClick()
+                statusMessage = "OTP dispatched to ${email.trim()}"
+                onSent()
+            }.onFailure { err ->
+                authError = "OTP request error: ${err.message}"
+            }
+        }
+    }
+
+    fun verifyMailOtp(email: String, otp: String) {
+        authBusy = true
+        authError = null
+        viewModelScope.launch {
+            val res = apiClient.verifyMailOtp(email.trim(), otp.trim(), deviceId, deviceName)
+            authBusy = false
+            res.onSuccess { json ->
+                applyAuthResponse(json)
+                soundPlayer.playVaultUnlock()
+                gate = if (prefs.getBoolean("vault_ready", false)) AppGate.MAIN else AppGate.VAULT_SETUP
+                statusMessage = "Verified & signed in ($userEmail)"
+            }.onFailure { err ->
+                authError = "OTP verification failed: ${err.message}"
+            }
+        }
+    }
+
+    fun continueLocalOfflineMode() {
+        soundPlayer.playPaperClick()
+        if (userEmail.isBlank()) userEmail = "local.author@dailydiary.app"
+        isSignedIn = true
+        prefs.edit()
+            .putBoolean("signed_in", true)
+            .putString("user_email", userEmail)
+            .apply()
+        gate = if (prefs.getBoolean("vault_ready", false)) AppGate.MAIN else AppGate.VAULT_SETUP
+    }
+
+    private fun applyAuthResponse(json: org.json.JSONObject) {
+        val token = json.optString("accessToken", "")
+        val userObj = json.optJSONObject("user")
+        val email = userObj?.optString("email", userEmail) ?: userEmail
+        val name = userObj?.optString("displayName", "").orEmpty()
+            .ifBlank { email.substringBefore("@").replaceFirstChar { it.uppercase() } }
+        apiClient.accessToken = token.ifBlank { null }
+        userEmail = email
+        displayName = name
+        isSignedIn = true
+        prefs.edit()
+            .putBoolean("signed_in", true)
+            .putString("access_token", token)
+            .putString("user_email", email)
+            .putString("display_name", name)
+            .apply()
+    }
+
+    fun signOut() {
+        soundPlayer.playVaultLock()
+        apiClient.accessToken = null
+        isSignedIn = false
+        prefs.edit().putBoolean("signed_in", false).remove("access_token").apply()
+        gate = AppGate.AUTH
+    }
+
     fun setAiToggle(enabled: Boolean) {
         soundPlayer.playPaperClick()
         offlineAiEnabled = enabled
+        prefs.edit().putBoolean("ai_enabled", enabled).apply()
         viewModelScope.launch {
             aiService.setAiEnabled(enabled)
             statusMessage = if (enabled) "Offline Gemma 3 1B enabled" else "Offline AI turned off (0 MB model RAM)"
         }
     }
 
+    fun toggleDarkTheme(enabled: Boolean) {
+        soundPlayer.playPaperClick()
+        darkTheme = enabled
+        prefs.edit().putBoolean("dark_theme", enabled).apply()
+    }
+
     fun toggleSounds(enabled: Boolean) {
         soundsEnabled = enabled
         soundPlayer.enabled = enabled
+        prefs.edit().putBoolean("sounds_enabled", enabled).apply()
         if (enabled) soundPlayer.playVaultUnlock()
+    }
+
+    fun toggleAutoKeyboard(enabled: Boolean) {
+        soundPlayer.playPaperClick()
+        autoKeyboardEnabled = enabled
+        prefs.edit().putBoolean("auto_kb", enabled).apply()
+    }
+
+    fun toggleFlagSecure(enabled: Boolean) {
+        soundPlayer.playPaperClick()
+        flagSecureEnabled = enabled
+        prefs.edit().putBoolean("flag_secure", enabled).apply()
+    }
+
+    fun saveProfile(name: String, bio: String, phoneNum: String) {
+        soundPlayer.playVaultUnlock()
+        displayName = name.trim().ifBlank { displayName }
+        tagline = bio.trim()
+        phone = phoneNum.trim()
+        prefs.edit()
+            .putString("display_name", displayName)
+            .putString("tagline", tagline)
+            .putString("phone", phone)
+            .apply()
+        profileSubView = ProfileSubView.HOME
+        statusMessage = "Profile updated"
+    }
+
+    fun setupVaultWithPassphrase(passphrase: String, customPin: String) {
+        val cleanPin = customPin.filter { it.isDigit() }.take(4).padEnd(4, '0')
+        vaultPin = cleanPin
+        val dek = VaultCryptoEngine.generateDek()
+        val salt = java.util.Base64.getEncoder().encodeToString(VaultCryptoEngine.generateDek().copyOf(16))
+        val kek = VaultCryptoEngine.deriveKek(passphrase.ifBlank { cleanPin }, userEmail.ifBlank { "local@user" }, salt)
+        val wrapped = VaultCryptoEngine.wrapDek(dek, kek)
+        prefs.edit()
+            .putBoolean("vault_ready", true)
+            .putString("vault_pin", cleanPin)
+            .putString("wrapped_dek", wrapped)
+            .apply()
+        viewModelScope.launch {
+            if (apiClient.accessToken != null) {
+                apiClient.putVaultHeader(wrapped, salt)
+            }
+            soundPlayer.playVaultUnlock()
+            gate = AppGate.MAIN
+            statusMessage = "Vault locked with PIN •••• & AES-256"
+        }
     }
 
     fun runAiTask(taskKind: String, question: String = "") {
@@ -228,20 +404,8 @@ class JournalViewModel(
                 soundPlayer.playVaultUnlock()
                 aiOutputPreview = "${it.text}\n\n[Offline ${it.telemetry.backendUsed} • ${it.telemetry.totalLatencyMs}ms • ${it.telemetry.peakPssMb}MB PSS]"
             }.onFailure { err ->
-                aiOutputPreview = err.message ?: "Offline model unavailable (ensure gemma3-1b-it-int4.litertlm is bundled)."
+                aiOutputPreview = err.message ?: "Bundled gemma3-1b-it-int4.litertlm weights not packaged in CI APK (use AAB Play Asset Pack or copy weights to filesDir/litertlm_models)."
             }
-        }
-    }
-
-    fun setupVaultWithPassphrase(passphrase: String) {
-        val dek = VaultCryptoEngine.generateDek()
-        val kek = VaultCryptoEngine.deriveKek(passphrase, userEmail, "demo-gmail-salt")
-        val wrapped = VaultCryptoEngine.wrapDek(dek, kek)
-        viewModelScope.launch {
-            apiClient.putVaultHeader(wrapped, "demo-gmail-salt")
-            soundPlayer.playVaultUnlock()
-            gate = AppGate.MAIN
-            statusMessage = "Zero-knowledge Vault unlocked"
         }
     }
 
@@ -253,19 +417,27 @@ class JournalViewModel(
 
     fun submitBug(category: String, severity: String, description: String) {
         viewModelScope.launch {
-            apiClient.submitBugReport(category, severity, description)
+            val res = apiClient.submitBugReport(category, severity, description)
             soundPlayer.playVaultUnlock()
-            statusMessage = "Bug report submitted"
-            profileSubView = ProfileSubView.APP_SETTINGS
+            res.onSuccess {
+                statusMessage = "Bug report sent to OCI Admin Console"
+                profileSubView = ProfileSubView.APP_SETTINGS
+            }.onFailure { err ->
+                statusMessage = "Sign in first to send bug report (${err.message})"
+            }
         }
     }
 
     fun submitReview(stars: Int, type: String, text: String) {
         viewModelScope.launch {
-            apiClient.submitReview(stars, type, text)
+            val res = apiClient.submitReview(stars, type, text)
             soundPlayer.playVaultUnlock()
-            statusMessage = "Thank you for your feedback!"
-            profileSubView = ProfileSubView.APP_SETTINGS
+            res.onSuccess {
+                statusMessage = "Feedback sent! Thank you!"
+                profileSubView = ProfileSubView.APP_SETTINGS
+            }.onFailure { err ->
+                statusMessage = "Sign in first to send feedback (${err.message})"
+            }
         }
     }
 }
