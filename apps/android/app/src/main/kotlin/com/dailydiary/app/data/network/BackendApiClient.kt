@@ -11,7 +11,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Lightweight REST client talking to our OCI Backend API (/api/v1/*).
+ * Lightweight REST client talking to our OCI Backend API (/api/v1 endpoints).
  * Note: Never sends plaintext diary entries, photos, todos, or birthdays.
  */
 class BackendApiClient(
