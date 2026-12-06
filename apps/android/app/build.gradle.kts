@@ -16,7 +16,7 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
-        buildConfigField("String", "API_BASE_URL", "\"http://129.225.124.171\"")
+        buildConfigField("String", "API_BASE_URL", "\"https://api.vikalabs.in\"")
 
         ndk {
             abiFilters += listOf("arm64-v8a")

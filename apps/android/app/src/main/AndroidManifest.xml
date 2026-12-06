@@ -20,7 +20,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="Daily Diary AI"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity
