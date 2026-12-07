@@ -14,7 +14,12 @@ const envSchema = z.object({
   SMTP_PORT: z.coerce.number().int().positive().default(587),
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
-  SMTP_FROM: z.string().default('Daily Diary AI <no-reply@dailydiary.local>')
+  SMTP_FROM: z.string().default('Daily Diary AI <no-reply@vikalabs.in>'),
+  BACKUP_SMTP_HOST: z.string().optional(),
+  BACKUP_SMTP_PORT: z.coerce.number().int().positive().default(465),
+  BACKUP_SMTP_USER: z.string().optional(),
+  BACKUP_SMTP_PASS: z.string().optional(),
+  BACKUP_SMTP_FROM: z.string().optional()
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

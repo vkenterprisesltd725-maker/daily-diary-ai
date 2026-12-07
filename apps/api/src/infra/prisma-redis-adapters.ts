@@ -243,25 +243,86 @@ export class RedisOtpCache implements OtpCache {
   }
 }
 
+export interface MailTransportLike {
+  sendMail(mailOptions: {
+    from: string;
+    to: string;
+    subject: string;
+    text: string;
+  }): Promise<{ messageId: string }>;
+}
+
 export class SmtpEmailService implements EmailService {
-  private transporter;
-  constructor(private readonly config: AppConfig) {
-    this.transporter = nodemailer.createTransport({
-      host: config.SMTP_HOST,
-      port: config.SMTP_PORT,
-      secure: config.SMTP_PORT === 465,
-      auth: config.SMTP_USER ? { user: config.SMTP_USER, pass: config.SMTP_PASS } : undefined
-    });
+  private primaryTransporter?: MailTransportLike;
+  private backupTransporter?: MailTransportLike;
+
+  constructor(
+    private readonly config: AppConfig,
+    transportFactory: (opts: {
+      host: string;
+      port: number;
+      secure: boolean;
+      auth?: { user: string; pass?: string };
+      connectionTimeout: number;
+      greetingTimeout: number;
+    }) => MailTransportLike = (opts) => nodemailer.createTransport(opts)
+  ) {
+    if (config.SMTP_HOST) {
+      this.primaryTransporter = transportFactory({
+        host: config.SMTP_HOST,
+        port: config.SMTP_PORT,
+        secure: config.SMTP_PORT === 465,
+        auth: config.SMTP_USER ? { user: config.SMTP_USER, pass: config.SMTP_PASS } : undefined,
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000
+      });
+    }
+    if (config.BACKUP_SMTP_HOST) {
+      this.backupTransporter = transportFactory({
+        host: config.BACKUP_SMTP_HOST,
+        port: config.BACKUP_SMTP_PORT,
+        secure: config.BACKUP_SMTP_PORT === 465,
+        auth: config.BACKUP_SMTP_USER
+          ? { user: config.BACKUP_SMTP_USER, pass: config.BACKUP_SMTP_PASS }
+          : undefined,
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000
+      });
+    }
   }
 
   async sendOtp(email: string, code: string): Promise<{ messageId: string }> {
-    const info = await this.transporter.sendMail({
-      from: this.config.SMTP_FROM,
-      to: email,
-      subject: `${code} is your Daily Diary AI login code`,
-      text: `Your one-time Daily Diary AI login code is ${code}. It expires in 5 minutes. Never share this code.`
-    });
-    return { messageId: info.messageId };
+    const subject = `${code} is your Daily Diary AI login code`;
+    const text = `Your one-time Daily Diary AI login code is ${code}. It expires in 5 minutes. Never share this code.`;
+
+    let primaryError: unknown;
+    if (this.primaryTransporter) {
+      try {
+        const info = await this.primaryTransporter.sendMail({
+          from: this.config.SMTP_FROM,
+          to: email,
+          subject,
+          text
+        });
+        return { messageId: info.messageId };
+      } catch (err) {
+        primaryError = err;
+        console.warn('[OTP] Primary custom domain SMTP failed; attempting backup SMTP:', (err as Error)?.message ?? err);
+      }
+    }
+
+    if (this.backupTransporter) {
+      const backupFrom = this.config.BACKUP_SMTP_FROM || (this.config.BACKUP_SMTP_USER ? `Daily Diary AI <${this.config.BACKUP_SMTP_USER}>` : this.config.SMTP_FROM);
+      const info = await this.backupTransporter.sendMail({
+        from: backupFrom,
+        to: email,
+        subject,
+        text
+      });
+      return { messageId: `backup:${info.messageId}` };
+    }
+
+    throw primaryError ?? new Error('No SMTP provider configured');
   }
 }
 

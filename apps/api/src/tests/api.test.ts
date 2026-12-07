@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config/env.js';
+import { SmtpEmailService } from '../infra/prisma-redis-adapters.js';
 import {
   CapturingEmailService,
   InMemoryAppStore,
@@ -279,4 +280,35 @@ test('Zero-knowledge Vault Header, Device Migration QR token & Feedback -> Admin
   assert.equal(audits.json().length, 4);
 
   await app.close();
+});
+
+test('SmtpEmailService automatically fails over from custom domain SMTP to Gmail backup SMTP', async () => {
+  const cfg = loadConfig({
+    NODE_ENV: 'production',
+    SMTP_HOST: 'smtp.titan.email',
+    SMTP_PORT: '465',
+    SMTP_USER: 'noreply@vikalabs.in',
+    SMTP_PASS: 'domain-pass',
+    SMTP_FROM: 'Daily Diary AI <noreply@vikalabs.in>',
+    BACKUP_SMTP_HOST: 'smtp.gmail.com',
+    BACKUP_SMTP_PORT: '465',
+    BACKUP_SMTP_USER: 'backup@gmail.com',
+    BACKUP_SMTP_PASS: 'gmail-app-pass'
+  });
+
+  const sentTo: string[] = [];
+  const svc = new SmtpEmailService(cfg, (opts) => ({
+    async sendMail(mail) {
+      if (opts.host === 'smtp.titan.email') {
+        throw new Error('Primary domain mailbox temporarily unreachable');
+      }
+      sentTo.push(`${opts.host}:${mail.from}->${mail.to}`);
+      return { messageId: 'gmail-fallback-123' };
+    }
+  }));
+
+  const res = await svc.sendOtp('user@example.com', '654321');
+  assert.equal(res.messageId, 'backup:gmail-fallback-123');
+  assert.equal(sentTo.length, 1);
+  assert.match(sentTo[0], /^smtp\.gmail\.com:Daily Diary AI <backup@gmail\.com>->user@example\.com$/);
 });
