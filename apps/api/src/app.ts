@@ -125,6 +125,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     }
 
     const email = body.data.email.trim().toLowerCase();
+    if (config.NODE_ENV === 'production' && !config.SMTP_HOST) {
+      req.log.error('OTP requested in production without SMTP_HOST configured');
+      return reply.code(503).send({
+        error: 'SMTP_NOT_CONFIGURED',
+        message: 'Mail OTP SMTP provider is not configured on the server yet.'
+      });
+    }
+
     const ipHash = maskAndHashIp(req.ip, config.OTP_HMAC_PEPPER);
 
     const emailHits = await cache.incrementRateLimit(`otp:email:${email}`, 600);
@@ -166,7 +174,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     try {
       const { messageId } = await emailService.sendOtp(email, code);
       await store.updateOtpLog(log.id, { deliveryStatus: 'SENT', providerMsgId: messageId });
-    } catch {
+    } catch (err) {
+      req.log.error({ err, email }, 'OTP SMTP email delivery failed');
       await store.updateOtpLog(log.id, { deliveryStatus: 'FAILED' });
       return reply.code(502).send({ error: 'EMAIL_DELIVERY_FAILED', message: 'Unable to deliver OTP email' });
     }
