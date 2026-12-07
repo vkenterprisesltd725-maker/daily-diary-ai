@@ -22,7 +22,7 @@
 - [x] `P1-04` Deploy production PostgreSQL 16 + Redis 7 (private `10.0.1.37` via SSH ProxyJump), Fastify API + Next.js Admin + Caddy (`129.225.124.171`), and persist host `iptables` rules
 - [x] `P1-05` Configure Docker Compose production stack: PostgreSQL 16, Redis 7, Caddy TLS 1.3 (`infra/oci/docker-compose.prod.yml`, `Caddyfile`, `Dockerfile.api`)
 - [x] `P1-06` Create OCI Object Storage encrypted nightly `pg_dump` backup script (`infra/oci/scripts/backup-pg-to-oci.sh`) — *ready to deploy on OCI VM*
-- [/] `P1-07` Configured Cloudflare DNS-only `A` records (`api.vikalabs.in`, `diary.vikalabs.in` -> `129.225.124.171`) + Caddy Let's Encrypt HTTPS (`HTTP 200`); remaining: wire live SMTP credentials (`SMTP_*`) for Mail OTP emails
+- [x] `P1-07` Configured Cloudflare DNS (`api.vikalabs.in`, `diary.vikalabs.in`, DKIM `hyd2026._domainkey`, SPF `include:ap.rp.oracleemaildelivery.com`, DMARC), Caddy TLS 1.3, OCI Email Delivery (`noreply@vikalabs.in`), and dual-SMTP Gmail backup failover support
 
 ---
 
