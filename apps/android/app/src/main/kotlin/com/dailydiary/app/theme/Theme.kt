@@ -1,5 +1,11 @@
 package com.dailydiary.app.theme
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,6 +21,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -187,6 +194,16 @@ fun CozyAuraBackground(
         else -> CozyPalette.DuskPeriwinkle.copy(alpha = 0.75f)
     }
     val base = MaterialTheme.colorScheme.background
+    val infinite = rememberInfiniteTransition(label = "auraFloat")
+    val drift by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "auraDrift"
+    )
 
     Box(
         modifier = Modifier
@@ -195,15 +212,15 @@ fun CozyAuraBackground(
             .background(
                 Brush.radialGradient(
                     colors = listOf(topGlow, Color.Transparent),
-                    center = Offset(120f, 140f),
-                    radius = 780f
+                    center = Offset(110f + drift * 180f, 130f + drift * 90f),
+                    radius = 760f + drift * 80f
                 )
             )
             .background(
                 Brush.radialGradient(
                     colors = listOf(bottomGlow, Color.Transparent),
-                    center = Offset(920f, 1750f),
-                    radius = 880f
+                    center = Offset(940f - drift * 160f, 1740f - drift * 110f),
+                    radius = 860f + drift * 90f
                 )
             ),
         content = content

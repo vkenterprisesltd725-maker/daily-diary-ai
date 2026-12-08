@@ -4,6 +4,19 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.biometric.BiometricPrompt
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -77,7 +90,15 @@ class MainActivity : FragmentActivity() {
                 }
 
                 CozyAuraBackground(darkTheme = vm.darkTheme, preset = vm.lightPreset) {
-                    when (vm.gate) {
+                    AnimatedContent(
+                        targetState = vm.gate,
+                        transitionSpec = {
+                            (fadeIn(tween(320)) + scaleIn(initialScale = 0.96f, animationSpec = tween(320))) togetherWith
+                                (fadeOut(tween(220)) + scaleOut(targetScale = 0.98f, animationSpec = tween(220)))
+                        },
+                        label = "gateTransition"
+                    ) { activeGate ->
+                    when (activeGate) {
                         AppGate.AUTH -> AuthScreen(vm)
                         AppGate.VAULT_SETUP -> VaultSetupScreen(vm)
                         AppGate.LOCKED -> LockScreen(
@@ -180,7 +201,11 @@ class MainActivity : FragmentActivity() {
                                     )
                                 },
                                 floatingActionButton = {
-                                    if (vm.currentTab == MainTab.DIARY && vm.diarySubView == DiarySubView.PAGES) {
+                                    AnimatedVisibility(
+                                        visible = vm.currentTab == MainTab.DIARY && vm.diarySubView == DiarySubView.PAGES,
+                                        enter = scaleIn(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                                        exit = scaleOut() + fadeOut()
+                                    ) {
                                         FloatingActionButton(
                                             onClick = {
                                                 vm.soundPlayer.playPaperClick()
@@ -220,15 +245,26 @@ class MainActivity : FragmentActivity() {
                                         .fillMaxSize()
                                         .padding(padding)
                                 ) {
-                                    when (vm.currentTab) {
-                                        MainTab.DIARY -> DiaryHubScreen(vm)
-                                        MainTab.TODOS -> TodosScreen(vm)
-                                        MainTab.EVENTS -> EventsAndBirthdaysScreen(vm)
-                                        MainTab.PROFILE -> ProfileAndSettingsHubScreen(vm)
+                                    AnimatedContent(
+                                        targetState = vm.currentTab,
+                                        transitionSpec = {
+                                            val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                                            (slideInHorizontally(tween(280)) { it / 6 * dir } + fadeIn(tween(260))) togetherWith
+                                                (slideOutHorizontally(tween(220)) { -it / 6 * dir } + fadeOut(tween(200)))
+                                        },
+                                        label = "mainTabTransition"
+                                    ) { tab ->
+                                        when (tab) {
+                                            MainTab.DIARY -> DiaryHubScreen(vm)
+                                            MainTab.TODOS -> TodosScreen(vm)
+                                            MainTab.EVENTS -> EventsAndBirthdaysScreen(vm)
+                                            MainTab.PROFILE -> ProfileAndSettingsHubScreen(vm)
+                                        }
                                     }
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

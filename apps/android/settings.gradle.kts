@@ -15,5 +15,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "DailyDiaryAI"
 include(":app")
+include(":admin")
 include(":core:ai")
 include(":gemma_model_pack")

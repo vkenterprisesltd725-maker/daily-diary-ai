@@ -2,6 +2,13 @@ package com.dailydiary.app.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -63,13 +70,25 @@ fun ProfileAndSettingsHubScreen(vm: JournalViewModel) {
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        when (vm.profileSubView) {
-            ProfileSubView.HOME -> ProfileHomeView(vm)
-            ProfileSubView.EDIT_PROFILE -> EditProfileView(vm)
-            ProfileSubView.APP_SETTINGS -> AppSettingsView(vm)
-            ProfileSubView.PRIVACY_POLICY -> PrivacyAndGemmaTermsView(vm)
-            ProfileSubView.BUG_REPORT -> BugReportView(vm)
-            ProfileSubView.REVIEWS -> ReviewsView(vm)
+        AnimatedContent(
+            targetState = vm.profileSubView,
+            transitionSpec = {
+                val forward = targetState != ProfileSubView.HOME
+                (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { w -> if (forward) w / 3 else -w / 3 }) togetherWith
+                    (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { w -> if (forward) -w / 4 else w / 4 })
+            },
+            label = "profileSubViewAnim"
+        ) { sub ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when (sub) {
+                    ProfileSubView.HOME -> ProfileHomeView(vm)
+                    ProfileSubView.EDIT_PROFILE -> EditProfileView(vm)
+                    ProfileSubView.APP_SETTINGS -> AppSettingsView(vm)
+                    ProfileSubView.PRIVACY_POLICY -> PrivacyAndGemmaTermsView(vm)
+                    ProfileSubView.BUG_REPORT -> BugReportView(vm)
+                    ProfileSubView.REVIEWS -> ReviewsView(vm)
+                }
+            }
         }
         Spacer(Modifier.height(24.dp))
     }

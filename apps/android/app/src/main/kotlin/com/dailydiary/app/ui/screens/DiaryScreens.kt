@@ -2,9 +2,30 @@ package com.dailydiary.app.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +56,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,9 +67,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -118,10 +145,20 @@ fun DiaryHubScreen(vm: JournalViewModel) {
             }
         }
 
-        when (vm.diarySubView) {
-            DiarySubView.PAGES -> DiaryPagesView(vm)
-            DiarySubView.WEEKLY_RECAP -> WeeklyRecapView(vm)
-            DiarySubView.PEOPLE -> PeopleManagerView(vm)
+        AnimatedContent(
+            targetState = vm.diarySubView,
+            transitionSpec = {
+                val forward = targetState.ordinal >= initialState.ordinal
+                (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { w -> if (forward) w / 4 else -w / 4 }) togetherWith
+                    (fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { w -> if (forward) -w / 5 else w / 5 })
+            },
+            label = "diarySubView"
+        ) { sub ->
+            when (sub) {
+                DiarySubView.PAGES -> DiaryPagesView(vm)
+                DiarySubView.WEEKLY_RECAP -> WeeklyRecapView(vm)
+                DiarySubView.PEOPLE -> PeopleManagerView(vm)
+            }
         }
 
         Spacer(Modifier.height(72.dp))
@@ -151,20 +188,25 @@ private fun DiaryPagesView(vm: JournalViewModel) {
             entry.location.contains(q, true)
         matchesPerson && matchesQuery
     }
-    val page = filtered.getOrNull(vm.currentPageIndex.coerceAtMost((filtered.size - 1).coerceAtLeast(0)))
+    val activeIndex = vm.currentPageIndex.coerceAtMost((filtered.size - 1).coerceAtLeast(0))
+    val activePage = filtered.getOrNull(activeIndex)
 
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null && page != null) {
+        if (uri != null && activePage != null) {
             vm.soundPlayer.playVaultUnlock()
             val photoTag = "Photo_${uri.lastPathSegment?.takeLast(12) ?: System.currentTimeMillis()}.enc"
             vm.entries = vm.entries.map {
-                if (it.id == page.id) it.copy(photoNames = it.photoNames + photoTag) else it
+                if (it.id == activePage.id) it.copy(photoNames = it.photoNames + photoTag) else it
             }
             vm.statusMessage = "Encrypted & attached $photoTag"
         }
     }
 
-    if (vm.diarySearchOpen) {
+    AnimatedVisibility(
+        visible = vm.diarySearchOpen,
+        enter = fadeIn(tween(200)) + expandVertically(tween(240)),
+        exit = fadeOut(tween(160)) + shrinkVertically(tween(200))
+    ) {
         LaunchedEffect(Unit) {
             if (vm.autoKeyboardEnabled) {
                 searchFocus.requestFocus()
@@ -201,59 +243,146 @@ private fun DiaryPagesView(vm: JournalViewModel) {
         }
     }
 
-    if (page == null) {
+    if (activePage == null) {
         LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
             Text("No matching diary entries.", style = MaterialTheme.typography.bodyMedium)
         }
         return
     }
 
-    // Main Ruled Paper Notebook Surface matching Cozy Paper prototype
+    // Main Ruled Paper Notebook Surface with 3D Spine-Hinged Page Turn & Drag Swipe
     val paperBg = if (vm.darkTheme) CozyPalette.MidnightSurface else Color(0xFFFFFBF7)
     val lineColor = if (vm.darkTheme) Color.White.copy(alpha = 0.08f) else CozyPalette.DuskPeriwinkle.copy(alpha = 0.85f)
     val marginColor = CozyPalette.MarginCrimson.copy(alpha = if (vm.darkTheme) 0.45f else 0.30f)
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = paperBg,
-        border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.5f)),
-        shadowElevation = 4.dp
-    ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            // Ruled Notebook Lines + Left Crimson Margin + Top-Right Ribbon Flag
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val marginX = 28.dp.toPx()
-                drawLine(
-                    color = marginColor,
-                    start = Offset(marginX, 14.dp.toPx()),
-                    end = Offset(marginX, size.height - 14.dp.toPx()),
-                    strokeWidth = 1.3.dp.toPx()
-                )
-                val step = 28.dp.toPx()
-                var y = 116.dp.toPx()
-                while (y < size.height - 80.dp.toPx()) {
-                    drawLine(
-                        color = lineColor,
-                        start = Offset(12.dp.toPx(), y),
-                        end = Offset(size.width - 12.dp.toPx(), y),
-                        strokeWidth = 1.dp.toPx()
+    var prevIndexForTurn by remember { mutableIntStateOf(activeIndex) }
+    var turnForward by remember { mutableStateOf(true) }
+    if (activeIndex != prevIndexForTurn) {
+        turnForward = activeIndex >= prevIndexForTurn
+        prevIndexForTurn = activeIndex
+    }
+
+    var dragAccumX by remember { mutableFloatStateOf(0f) }
+    val dragTiltDeg by animateFloatAsState(
+        targetValue = (dragAccumX / 16f).coerceIn(-12f, 12f),
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 420f),
+        label = "dragPageTilt"
+    )
+    val density = LocalDensity.current.density
+
+    val aiPulseTransition = rememberInfiniteTransition(label = "aiPulse")
+    val aiIconPulse by aiPulseTransition.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.18f,
+        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
+        label = "aiIconPulseScale"
+    )
+
+    AnimatedContent(
+        targetState = activeIndex to activePage.id,
+        transitionSpec = {
+            val forward = targetState.first >= initialState.first
+            (fadeIn(tween(240)) +
+                slideInHorizontally(tween(340, easing = FastOutSlowInEasing)) { w -> if (forward) (w * 0.55f).toInt() else -(w * 0.55f).toInt() } +
+                scaleIn(tween(340), initialScale = 0.94f)) togetherWith
+                (fadeOut(tween(220)) +
+                    slideOutHorizontally(tween(320, easing = FastOutSlowInEasing)) { w -> if (forward) -(w * 0.45f).toInt() else (w * 0.45f).toInt() })
+        },
+        label = "diaryPageTurn"
+    ) { pageKey ->
+        val page = filtered.find { it.id == pageKey.second } ?: activePage
+        val hingeAngle = remember(pageKey) { Animatable(if (turnForward) 26f else -26f) }
+        LaunchedEffect(pageKey) {
+            hingeAngle.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+            )
+        }
+        val activeTurnDegrees = hingeAngle.value + dragTiltDeg
+        val spineShadowAlpha = (kotlin.math.abs(activeTurnDegrees) / 30f).coerceIn(0f, 0.24f)
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    rotationY = activeTurnDegrees
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                    cameraDistance = 14f * density
+                }
+                .pointerInput(activeIndex, filtered.size) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragAccumX = 0f },
+                        onDragEnd = {
+                            if (dragAccumX < -90f && activeIndex < filtered.lastIndex) {
+                                vm.soundPlayer.playPaperClick()
+                                vm.currentPageIndex = activeIndex + 1
+                            } else if (dragAccumX > 90f && activeIndex > 0) {
+                                vm.soundPlayer.playPaperClick()
+                                vm.currentPageIndex = activeIndex - 1
+                            }
+                            dragAccumX = 0f
+                        },
+                        onDragCancel = { dragAccumX = 0f },
+                        onHorizontalDrag = { _, dragAmount ->
+                            dragAccumX = (dragAccumX + dragAmount).coerceIn(-180f, 180f)
+                        }
                     )
-                    y += step
+                },
+            shape = RoundedCornerShape(26.dp),
+            color = paperBg,
+            border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.5f)),
+            shadowElevation = 5.dp
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                // Spine page-turn crease shading during 3D leaf rotation
+                if (spineShadowAlpha > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = spineShadowAlpha),
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = spineShadowAlpha * 0.45f)
+                                    )
+                                )
+                            )
+                    )
                 }
-                // Ribbon bookmark at top-right
-                val rLeft = size.width - 48.dp.toPx()
-                val rRight = size.width - 22.dp.toPx()
-                val ribbonPath = Path().apply {
-                    moveTo(rLeft, 0f)
-                    lineTo(rRight, 0f)
-                    lineTo(rRight, 44.dp.toPx())
-                    lineTo((rLeft + rRight) / 2f, 34.dp.toPx())
-                    lineTo(rLeft, 44.dp.toPx())
-                    close()
+                // Ruled Notebook Lines + Left Crimson Margin + Top-Right Ribbon Flag
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val marginX = 28.dp.toPx()
+                    drawLine(
+                        color = marginColor,
+                        start = Offset(marginX, 14.dp.toPx()),
+                        end = Offset(marginX, size.height - 14.dp.toPx()),
+                        strokeWidth = 1.3.dp.toPx()
+                    )
+                    val step = 28.dp.toPx()
+                    var y = 116.dp.toPx()
+                    while (y < size.height - 80.dp.toPx()) {
+                        drawLine(
+                            color = lineColor,
+                            start = Offset(12.dp.toPx(), y),
+                            end = Offset(size.width - 12.dp.toPx(), y),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                        y += step
+                    }
+                    // Ribbon bookmark at top-right
+                    val rLeft = size.width - 48.dp.toPx()
+                    val rRight = size.width - 22.dp.toPx()
+                    val ribbonPath = Path().apply {
+                        moveTo(rLeft, 0f)
+                        lineTo(rRight, 0f)
+                        lineTo(rRight, 44.dp.toPx())
+                        lineTo((rLeft + rRight) / 2f, 34.dp.toPx())
+                        lineTo(rLeft, 44.dp.toPx())
+                        close()
+                    }
+                    drawPath(ribbonPath, color = if (page.pinned) CozyPalette.EspressoPrimary else CozyPalette.AntiqueGold)
                 }
-                drawPath(ribbonPath, color = if (page.pinned) CozyPalette.EspressoPrimary else CozyPalette.AntiqueGold)
-            }
 
             Column(
                 modifier = Modifier
@@ -473,9 +602,19 @@ private fun DiaryPagesView(vm: JournalViewModel) {
                             enabled = !vm.aiBusy,
                             shape = RoundedCornerShape(50)
                         ) {
-                            Icon(painter = painterResource(R.drawable.ic_ai), contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(
+                                painter = painterResource(R.drawable.ic_ai),
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .graphicsLayer {
+                                        val s = if (vm.aiBusy) aiIconPulse else 1f
+                                        scaleX = s
+                                        scaleY = s
+                                    }
+                            )
                             Spacer(Modifier.width(6.dp))
-                            Text("Rewrite", fontSize = 12.sp)
+                            Text(if (vm.aiBusy) "Working..." else "Rewrite", fontSize = 12.sp)
                         }
                         OutlinedButton(
                             onClick = { vm.runAiTask("summary") },
@@ -555,20 +694,30 @@ private fun DiaryPagesView(vm: JournalViewModel) {
                 }
 
                 // Page Flip Controls
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     OutlinedButton(
-                        onClick = { vm.soundPlayer.playPaperClick(); if (vm.currentPageIndex > 0) vm.currentPageIndex-- },
-                        enabled = vm.currentPageIndex > 0,
+                        onClick = { vm.soundPlayer.playPaperClick(); if (activeIndex > 0) vm.currentPageIndex = activeIndex - 1 },
+                        enabled = activeIndex > 0,
                         shape = RoundedCornerShape(50)
                     ) { Text("Prev Page") }
+                    Text(
+                        "Page ${activeIndex + 1} / ${filtered.size}",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     OutlinedButton(
-                        onClick = { vm.soundPlayer.playPaperClick(); if (vm.currentPageIndex < filtered.lastIndex) vm.currentPageIndex++ },
-                        enabled = vm.currentPageIndex < filtered.lastIndex,
+                        onClick = { vm.soundPlayer.playPaperClick(); if (activeIndex < filtered.lastIndex) vm.currentPageIndex = activeIndex + 1 },
+                        enabled = activeIndex < filtered.lastIndex,
                         shape = RoundedCornerShape(50)
                     ) { Text("Next Page") }
                 }
             }
         }
+    }
     }
 }
 
@@ -599,7 +748,6 @@ private fun WeeklyRecapView(vm: JournalViewModel) {
 
         if (allPhotos.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            val cur = allPhotos[slideIdx.coerceIn(0, allPhotos.lastIndex)]
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = CozyPalette.ApricotFixed.copy(alpha = if (vm.darkTheme) 0.22f else 0.78f),
@@ -607,11 +755,22 @@ private fun WeeklyRecapView(vm: JournalViewModel) {
                 modifier = Modifier.fillMaxWidth().height(130.dp)
             ) {
                 Box(modifier = Modifier.fillMaxSize().padding(14.dp)) {
-                    Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(painter = painterResource(R.drawable.ic_photo), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
-                        Spacer(Modifier.height(6.dp))
-                        Text(cur.first, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Text(cur.second, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AnimatedContent(
+                        targetState = slideIdx.coerceIn(0, allPhotos.lastIndex),
+                        transitionSpec = {
+                            (fadeIn(tween(240)) + slideInHorizontally(tween(280)) { it / 3 }) togetherWith
+                                (fadeOut(tween(180)) + slideOutHorizontally(tween(240)) { -it / 3 })
+                        },
+                        modifier = Modifier.align(Alignment.Center),
+                        label = "recapPhotoSlide"
+                    ) { idx ->
+                        val cur = allPhotos[idx]
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(painter = painterResource(R.drawable.ic_photo), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(34.dp))
+                            Spacer(Modifier.height(6.dp))
+                            Text(cur.first, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(cur.second, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     Row(modifier = Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { if (allPhotos.isNotEmpty()) slideIdx = (slideIdx - 1 + allPhotos.size) % allPhotos.size }) { Text("<") }
