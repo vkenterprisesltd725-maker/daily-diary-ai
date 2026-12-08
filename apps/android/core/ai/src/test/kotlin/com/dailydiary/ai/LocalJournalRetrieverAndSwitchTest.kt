@@ -29,4 +29,22 @@ class LocalJournalRetrieverAndSwitchTest {
         prefs.setAiEnabled(false)
         assertFalse(prefs.isEnabledNow())
     }
+
+    @Test
+    fun `local fallback produces grounded rewrite summary recap and answers`() {
+        val entries = listOf(
+            JournalSnippet("e1", "Dec 6", "Hearthstone Coffee", "met rohan mehta to sketch the diary", mood = "Calm", location = "Hearthstone Cafe", people = listOf("Rohan Mehta"))
+        )
+        val rewritten = LocalJournalFallback.rewrite(entries.first().body, RewriteStyle.WARM_AND_POETIC)
+        assertTrue(rewritten.contains("Hearthstone", ignoreCase = true) || rewritten.contains("Rohan", ignoreCase = true))
+
+        val summary = LocalJournalFallback.summarizeDay(entries)
+        assertTrue(summary.contains("Hearthstone Cafe"))
+
+        val recap = LocalJournalFallback.weeklyRecap(entries, completedTasks = 3)
+        assertTrue(recap.contains("3 tasks"))
+
+        val answer = LocalJournalFallback.answerQuestion("Where did I meet Rohan?", entries)
+        assertTrue(answer.contains("Hearthstone Coffee"))
+    }
 }

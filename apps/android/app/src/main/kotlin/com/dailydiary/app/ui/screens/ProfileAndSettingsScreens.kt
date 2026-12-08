@@ -1,5 +1,7 @@
 package com.dailydiary.app.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -175,6 +177,12 @@ private fun EditProfileView(vm: JournalViewModel) {
 
 @Composable
 private fun AppSettingsView(vm: JournalViewModel) {
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            vm.importGemmaModel(uri)
+        }
+    }
+
     // Card 1: Theme Toggle & Light Presets matching settings_midnight_ai.png
     LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -207,10 +215,33 @@ private fun AppSettingsView(vm: JournalViewModel) {
                     Icon(painter = painterResource(R.drawable.ic_bot), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     Column {
                         Text("Offline AI (Bundled Gemma 3 1B)", fontWeight = FontWeight.Medium)
-                        Text("Turn OFF to free ~1 GB model RAM", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (vm.hasGemmaWeights) "Gemma 3 1B loaded · Turn OFF to free ~1 GB RAM"
+                            else "Preview active · Import .litertlm file for Gemma LLM",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 Switch(checked = vm.offlineAiEnabled, onCheckedChange = { vm.setAiToggle(it) })
+            }
+
+            if (vm.offlineAiEnabled) {
+                OutlinedButton(
+                    onClick = {
+                        vm.soundPlayer.playPaperClick()
+                        modelPicker.launch(arrayOf("application/octet-stream", "*/*"))
+                    },
+                    enabled = !vm.aiBusy,
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (vm.hasGemmaWeights) "Replace gemma3-1b-it-int4.litertlm"
+                        else "Import gemma3-1b-it-int4.litertlm Model",
+                        fontSize = 12.sp
+                    )
+                }
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -273,13 +304,25 @@ private fun SettingsMenuRow(iconRes: Int, title: String, subtitle: String, onCli
 @Composable
 private fun PrivacyAndGemmaTermsView(vm: JournalViewModel) {
     LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
-        Text("Zero-Knowledge & Gemma Terms", style = MaterialTheme.typography.titleLarge)
+        Text("Privacy Policy & Gemma Terms", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(8.dp))
-        Text("• Entries, live photos, locations, and people stay encrypted locally (SQLCipher + AES-256-GCM) and sync strictly to your own Google Drive appDataFolder.", style = MaterialTheme.typography.bodySmall)
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Developer: VikaLabs", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+                Text("Maintained by Vikas Kumar Khatik · vikalabs.in", style = MaterialTheme.typography.bodySmall)
+                Text("Support: vkenterprisesltd725@gmail.com", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("• Zero-Knowledge Vault: Entries, live photos, locations, and people stay encrypted locally (SQLCipher + AES-256-GCM) and sync strictly to your own Google Drive appDataFolder.", style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(6.dp))
-        Text("• When Offline AI is enabled, Google Gemma 3 1B runs locally via LiteRT-LM with zero cloud AI calls or API keys.", style = MaterialTheme.typography.bodySmall)
+        Text("• 100% On-Device AI: When Offline AI is enabled, Daily Diary AI runs Google Gemma 3 1B locally via LiteRT-LM (or deterministic on-device preview when weights aren't loaded) with zero cloud AI calls or API keys.", style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(6.dp))
-        Text("• Model redistribution complies with Google Gemma Terms of Use & Prohibited Use Policy (assets/GEMMA_TERMS_OF_USE.txt).", style = MaterialTheme.typography.bodySmall)
+        Text("• Google Gemma Terms: Model redistribution & use comply with Google Gemma Terms of Use & Prohibited Use Policy (assets/GEMMA_TERMS_OF_USE.txt).", style = MaterialTheme.typography.bodySmall)
     }
 }
 

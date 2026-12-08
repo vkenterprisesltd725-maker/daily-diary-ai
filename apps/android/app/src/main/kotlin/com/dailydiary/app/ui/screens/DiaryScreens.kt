@@ -509,12 +509,40 @@ private fun DiaryPagesView(vm: JournalViewModel) {
                             border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.5f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(painter = painterResource(R.drawable.ic_ai), contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
-                                    Text("Offline Gemma 3 1B", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Icon(painter = painterResource(R.drawable.ic_ai), contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                                        Text(
+                                            if (vm.hasGemmaWeights) "Offline Gemma 3 1B" else "On-Device AI Preview",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    TextButton(onClick = {
+                                        vm.aiOutputPreview = ""
+                                        vm.aiResultText = ""
+                                    }) { Text("Clear", fontSize = 11.sp) }
                                 }
                                 Text(vm.aiOutputPreview, style = MaterialTheme.typography.bodySmall)
+                                if (vm.aiResultText.isNotBlank()) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (vm.aiOutputIsRewrite) {
+                                            Button(
+                                                onClick = { vm.applyAiToCurrentPage(replace = true) },
+                                                shape = RoundedCornerShape(50)
+                                            ) { Text("Apply Rewrite", fontSize = 11.sp) }
+                                        }
+                                        OutlinedButton(
+                                            onClick = { vm.applyAiToCurrentPage(replace = false) },
+                                            shape = RoundedCornerShape(50)
+                                        ) { Text("Append to Page", fontSize = 11.sp) }
+                                    }
+                                }
                             }
                         }
                     }
@@ -683,6 +711,7 @@ private fun PeopleManagerView(vm: JournalViewModel) {
 
 @Composable
 private fun AiCompanionBotDialog(vm: JournalViewModel) {
+    var botQuestion by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = { vm.showAiBotSheet = false },
         title = {
@@ -693,10 +722,34 @@ private fun AiCompanionBotDialog(vm: JournalViewModel) {
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Run 100% local Gemma 3 1B actions on your current page:", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (vm.hasGemmaWeights) "Offline Gemma 3 1B (LiteRT-LM) Ready"
+                    else "On-Device Preview Active (Import gemma3-1b-it-int4.litertlm in Settings for Gemma 3 1B)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Button(onClick = { vm.runAiTask("rewrite"); vm.showAiBotSheet = false }, modifier = Modifier.fillMaxWidth()) { Text("Warm & Poetic Rewrite") }
+                OutlinedButton(onClick = { vm.runAiTask("grammar"); vm.showAiBotSheet = false }, modifier = Modifier.fillMaxWidth()) { Text("Fix Grammar & Clarity") }
+                OutlinedButton(onClick = { vm.runAiTask("markdown"); vm.showAiBotSheet = false }, modifier = Modifier.fillMaxWidth()) { Text("Format with Headings & Bullets") }
                 OutlinedButton(onClick = { vm.runAiTask("summary"); vm.showAiBotSheet = false }, modifier = Modifier.fillMaxWidth()) { Text("3-Sentence Daily Summary") }
                 OutlinedButton(onClick = { vm.runAiTask("mood"); vm.showAiBotSheet = false }, modifier = Modifier.fillMaxWidth()) { Text("Mood Pattern Reflection") }
+                OutlinedTextField(
+                    value = botQuestion,
+                    onValueChange = { botQuestion = it },
+                    label = { Text("Ask anything about your journal") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        if (botQuestion.isNotBlank()) {
+                            vm.runAiTask("ask", botQuestion)
+                            vm.showAiBotSheet = false
+                        }
+                    },
+                    enabled = botQuestion.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Ask Reflections Bot") }
             }
         },
         confirmButton = {

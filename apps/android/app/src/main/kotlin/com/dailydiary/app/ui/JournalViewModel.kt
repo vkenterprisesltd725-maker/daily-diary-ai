@@ -1,6 +1,7 @@
 package com.dailydiary.app.ui
 
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.getValue
@@ -125,7 +126,11 @@ class JournalViewModel(
     var statusMessage by mutableStateOf<String?>(null)
     var authBusy by mutableStateOf(false)
     var authError by mutableStateOf<String?>(null)
+    var hasGemmaWeights by mutableStateOf(aiService.hasGemmaWeights())
     var aiOutputPreview by mutableStateOf("")
+    var aiResultText by mutableStateOf("")
+    var aiTelemetryBadge by mutableStateOf("")
+    var aiOutputIsRewrite by mutableStateOf(false)
     var aiBusy by mutableStateOf(false)
     var showAiBotSheet by mutableStateOf(false)
     var showLocationDialog by mutableStateOf(false)
@@ -375,7 +380,11 @@ class JournalViewModel(
 
     fun runAiTask(taskKind: String, question: String = "") {
         if (!offlineAiEnabled) {
+            aiResultText = ""
+            aiTelemetryBadge = ""
+            aiOutputIsRewrite = false
             aiOutputPreview = "Offline AI is switched OFF in App Settings."
+            statusMessage = aiOutputPreview
             return
         }
         val snippets = entries.map { e ->
@@ -391,9 +400,13 @@ class JournalViewModel(
         }
         val cur = snippets.getOrNull(currentPageIndex)
         aiBusy = true
+        aiOutputIsRewrite = taskKind in setOf("rewrite", "grammar", "bullets", "markdown")
         viewModelScope.launch {
             val res = when (taskKind) {
                 "rewrite" -> aiService.rewriteEntry(cur?.body.orEmpty(), RewriteStyle.WARM_AND_POETIC)
+                "grammar" -> aiService.rewriteEntry(cur?.body.orEmpty(), RewriteStyle.FIX_GRAMMAR)
+                "bullets" -> aiService.rewriteEntry(cur?.body.orEmpty(), RewriteStyle.CONCISE)
+                "markdown" -> aiService.rewriteEntry(cur?.body.orEmpty(), RewriteStyle.FORMAT_MARKDOWN)
                 "summary" -> aiService.summarizeDay(listOfNotNull(cur))
                 "recap" -> aiService.generateWeeklyRecap(snippets, todos.count { it.done })
                 "mood" -> aiService.reflectMood(snippets)
@@ -402,9 +415,48 @@ class JournalViewModel(
             aiBusy = false
             res.onSuccess {
                 soundPlayer.playVaultUnlock()
-                aiOutputPreview = "${it.text}\n\n[Offline ${it.telemetry.backendUsed} • ${it.telemetry.totalLatencyMs}ms • ${it.telemetry.peakPssMb}MB PSS]"
+                aiResultText = it.text
+                aiTelemetryBadge = "${it.telemetry.backendUsed} • ${it.telemetry.totalLatencyMs}ms • ${it.telemetry.peakPssMb}MB PSS"
+                aiOutputPreview = "${it.text}\n\n[$aiTelemetryBadge]"
+                statusMessage = "AI ${taskKind.uppercase()} ready"
             }.onFailure { err ->
-                aiOutputPreview = err.message ?: "Bundled gemma3-1b-it-int4.litertlm weights not packaged in CI APK (use AAB Play Asset Pack or copy weights to filesDir/litertlm_models)."
+                aiResultText = ""
+                aiTelemetryBadge = ""
+                aiOutputPreview = err.message ?: "Local AI error."
+                statusMessage = aiOutputPreview
+            }
+        }
+    }
+
+    fun applyAiToCurrentPage(replace: Boolean) {
+        val clean = aiResultText.trim()
+        val cur = entries.getOrNull(currentPageIndex)
+        if (clean.isBlank() || cur == null) return
+        soundPlayer.playVaultUnlock()
+        entries = entries.map { entry ->
+            if (entry.id == cur.id) {
+                val nextBody = if (replace || entry.body.isBlank()) clean else "${entry.body.trimEnd()}\n\n$clean"
+                entry.copy(body = nextBody)
+            } else {
+                entry
+            }
+        }
+        statusMessage = if (replace) "Applied AI rewrite to page" else "Appended AI note to page"
+    }
+
+    fun importGemmaModel(uri: Uri) {
+        val service = aiService as? LocalGemmaService ?: return
+        aiBusy = true
+        statusMessage = "Importing .litertlm model into app vault..."
+        viewModelScope.launch {
+            val res = service.importModelFromUri(uri)
+            aiBusy = false
+            res.onSuccess { bytes ->
+                hasGemmaWeights = service.hasGemmaWeights()
+                soundPlayer.playVaultUnlock()
+                statusMessage = "Imported Gemma 3 1B (${bytes / (1024 * 1024)} MB)"
+            }.onFailure { err ->
+                statusMessage = "Model import failed: ${err.message}"
             }
         }
     }

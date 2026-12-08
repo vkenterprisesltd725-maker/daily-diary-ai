@@ -54,6 +54,7 @@ sealed class AiError(message: String, cause: Throwable? = null) : Exception(mess
 interface AIService {
     val isAiEnabled: Flow<Boolean>
     suspend fun setAiEnabled(enabled: Boolean)
+    fun hasGemmaWeights(): Boolean
 
     suspend fun warmUp(): Result<AiInitMetrics>
     suspend fun releaseModel()

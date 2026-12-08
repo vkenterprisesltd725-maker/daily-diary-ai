@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Debug
 import android.os.SystemClock
 import com.google.ai.edge.litertlm.Backend
@@ -22,10 +23,12 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Offline LiteRT-LM implementation backed strictly by an app-bundled Gemma 3 1B INT4 (.litertlm) model.
+ * Offline LiteRT-LM implementation backed by an app-bundled or user-imported Gemma 3 1B INT4 (.litertlm) model.
  * - Zero cloud AI calls, zero API keys, zero Gemini Nano / AICore fallback.
  * - Respects user AI opt-out (AiPreferences.isAiEnabled): 0 MB loaded when disabled.
  * - Enforces 4 GB device memory guardrails and releases native memory on trim/close.
+ * - When the 529 MB .litertlm binary isn't packaged in light CI APKs yet, transparently runs
+ *   LocalJournalFallback with explicit LOCAL_PREVIEW attribution (never masquerading as Gemma).
  */
 class LocalGemmaService(
     private val context: Context,
@@ -36,7 +39,6 @@ class LocalGemmaService(
 
     companion object {
         const val DEFAULT_MODEL_ASSET = "gemma3-1b-it-int4.litertlm"
-        // Minimum free OS memory recommended before mapping ~529MB weights + LiteRT-LM runtime (~1.0-1.2GB peak)
         private const val MIN_AVAILABLE_RAM_MB = 900L
         private const val COPY_BUFFER_BYTES = 64 * 1024
     }
@@ -59,6 +61,45 @@ class LocalGemmaService(
         preferences.setAiEnabled(enabled)
         if (!enabled) {
             releaseModel()
+        }
+    }
+
+    override fun hasGemmaWeights(): Boolean {
+        val imported = File(File(context.filesDir, "litertlm_models"), assetModelName)
+        if (imported.exists() && imported.length() > 1_000_000L) return true
+        return runCatching {
+            context.assets.open(assetModelName).use { true }
+        }.getOrDefault(false)
+    }
+
+    suspend fun importModelFromUri(uri: Uri): Result<Long> = withContext(Dispatchers.IO) {
+        runCatching {
+            val targetDir = File(context.filesDir, "litertlm_models").apply { mkdirs() }
+            val outFile = File(targetDir, assetModelName)
+            val tmpFile = File(targetDir, "$assetModelName.import.tmp")
+            var copied = 0L
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tmpFile).use { output ->
+                    val buffer = ByteArray(COPY_BUFFER_BYTES)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        output.write(buffer, 0, read)
+                        copied += read
+                    }
+                    output.fd.sync()
+                }
+            } ?: throw AiError.InferenceFailed("Unable to open selected model file.")
+            if (copied < 1_000_000L) {
+                tmpFile.delete()
+                throw AiError.InferenceFailed("Selected file is too small ($copied bytes) to be a .litertlm Gemma model.")
+            }
+            releaseModel()
+            if (outFile.exists()) outFile.delete()
+            if (!tmpFile.renameTo(outFile)) {
+                throw AiError.InferenceFailed("Could not save imported model to app storage.")
+            }
+            copied
         }
     }
 
@@ -89,7 +130,7 @@ class LocalGemmaService(
             append("Rules: Preserve factual names, dates, and places. Output only the revised journal text.\n\n")
             append("Entry:\n").append(text.take(2200))
         }
-        return runSingleInference(prompt)
+        return runOrFallback(prompt) { LocalJournalFallback.rewrite(text, style) }
     }
 
     override suspend fun summarizeDay(entries: List<JournalSnippet>): Result<AiResponse> {
@@ -102,7 +143,7 @@ class LocalGemmaService(
                 append(": ").append(e.body.take(500)).append('\n')
             }
         }
-        return runSingleInference(prompt)
+        return runOrFallback(prompt) { LocalJournalFallback.summarizeDay(entries) }
     }
 
     override suspend fun generateWeeklyRecap(
@@ -121,7 +162,7 @@ class LocalGemmaService(
                 append("\n  ").append(e.title).append(": ").append(e.body.take(320)).append('\n')
             }
         }
-        return runSingleInference(prompt)
+        return runOrFallback(prompt) { LocalJournalFallback.weeklyRecap(entries, completedTasks) }
     }
 
     override suspend fun reflectMood(entries: List<JournalSnippet>): Result<AiResponse> {
@@ -133,20 +174,23 @@ class LocalGemmaService(
                 append(e.body.take(350)).append('\n')
             }
         }
-        return runSingleInference(prompt)
+        return runOrFallback(prompt) { LocalJournalFallback.reflectMood(entries) }
     }
 
     override suspend fun askJournal(question: String, corpus: List<JournalSnippet>): Result<AiResponse> {
         val relevant = retriever.retrieve(question, corpus)
         val prompt = buildAskPrompt(question, relevant)
-        return runSingleInference(prompt)
+        return runOrFallback(prompt) { LocalJournalFallback.answerQuestion(question, relevant) }
     }
 
     override fun streamAskJournal(question: String, corpus: List<JournalSnippet>): Flow<String> = flow {
         ensureEnabledOrThrow()
         val relevant = retriever.retrieve(question, corpus)
         val prompt = buildAskPrompt(question, relevant)
-
+        if (!hasGemmaWeights()) {
+            emit(LocalJournalFallback.answerQuestion(question, relevant))
+            return@flow
+        }
         engineMutex.withLock {
             val activeEngine = ensureEngineLocked()
             activeEngine.createConversation().use { conversation ->
@@ -159,6 +203,40 @@ class LocalGemmaService(
         if (err is CancellationException) throw err
         throw AiError.InferenceFailed(err.message ?: "Streaming inference failed", err)
     }.flowOn(Dispatchers.IO)
+
+    private suspend fun runOrFallback(
+        prompt: String,
+        fallbackProducer: () -> String
+    ): Result<AiResponse> = withContext(Dispatchers.IO) {
+        try {
+            ensureEnabledOrThrow()
+            if (!hasGemmaWeights()) {
+                val start = SystemClock.elapsedRealtime()
+                val text = fallbackProducer()
+                val ms = (SystemClock.elapsedRealtime() - start).coerceAtLeast(1L)
+                return@withContext Result.success(
+                    AiResponse(
+                        text = text,
+                        telemetry = AiTelemetry(
+                            backendUsed = "LOCAL_PREVIEW (Import .litertlm for Gemma)",
+                            initTimeMs = 0L,
+                            firstTokenMs = ms,
+                            totalLatencyMs = ms,
+                            peakPssMb = currentProcessPssMb(),
+                            approxInputTokens = (prompt.length / 4).coerceAtLeast(1)
+                        )
+                    )
+                )
+            }
+            runSingleInference(prompt)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (ae: AiError) {
+            Result.failure(ae)
+        } catch (t: Throwable) {
+            Result.failure(AiError.InferenceFailed(t.message ?: "Local AI error", t))
+        }
+    }
 
     private fun buildAskPrompt(question: String, snippets: List<JournalSnippet>): String = buildString {
         append("Answer the user's question strictly using the provided private journal excerpts. ")
@@ -192,7 +270,7 @@ class LocalGemmaService(
 
                 val totalMs = SystemClock.elapsedRealtime() - startNs
                 val telemetry = AiTelemetry(
-                    backendUsed = activeBackend,
+                    backendUsed = "GEMMA_$activeBackend",
                     initTimeMs = lastInitTimeMs,
                     firstTokenMs = if (firstTokenMs < 0L) totalMs else firstTokenMs,
                     totalLatencyMs = totalMs,
@@ -223,7 +301,6 @@ class LocalGemmaService(
         val modelFile = resolveBundledModelFile()
         val initStart = SystemClock.elapsedRealtime()
 
-        // Try GPU first for lower latency; cleanly fall back to CPU on unsupported 4GB GPUs.
         val created = try {
             val gpuEngine = Engine(EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.GPU()))
             gpuEngine.initialize()
@@ -241,14 +318,10 @@ class LocalGemmaService(
         return created
     }
 
-    /**
-     * Resolves the bundled .litertlm file without holding an extra in-memory copy.
-     * Streams once from APK/PAD assets to app-private filesDir using a 64 KB buffer if not already unpacked.
-     */
     private fun resolveBundledModelFile(): File {
         val targetDir = File(context.filesDir, "litertlm_models").apply { mkdirs() }
         val outFile = File(targetDir, assetModelName)
-        if (outFile.exists() && outFile.length() > 0L) {
+        if (outFile.exists() && outFile.length() > 1_000_000L) {
             return outFile
         }
 

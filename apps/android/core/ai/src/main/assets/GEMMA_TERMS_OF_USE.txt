@@ -1,4 +1,5 @@
 GOOGLE GEMMA MODEL REDISTRIBUTION & TERMS NOTICE
+Developer: VikaLabs (Vikas Kumar Khatik) — https://vikalabs.in (vkenterprisesltd725@gmail.com)
 
 This application optionally runs an offline quantized Google Gemma 3 1B model
 (gemma3-1b-it-int4.litertlm) via Google LiteRT-LM entirely on your device.
