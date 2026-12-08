@@ -929,7 +929,7 @@ private fun AdminConsoleShell(vm: AdminViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Image(painter = painterResource(R.drawable.brand_logo), contentDescription = null, modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)))
                     Column {
-                        Text("VikaLabs Admin", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text("VikaLabs Admin v${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                         Text("${vm.adminEmail} (${vm.adminRole})", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -1187,6 +1187,8 @@ private fun UsersTabView(vm: AdminViewModel) {
         }
     }
 
+    var zoomedPhotoPair by remember { mutableStateOf<Pair<String, String>?>(null) }
+
     vm.selectedUserDetails?.let { details ->
         val du = details.user
         AlertDialog(
@@ -1275,7 +1277,14 @@ private fun UsersTabView(vm: AdminViewModel) {
                                                             bitmap = bmp,
                                                             contentDescription = pName,
                                                             contentScale = ContentScale.Crop,
-                                                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp))
+                                                            modifier = Modifier
+                                                                .size(64.dp)
+                                                                .clip(RoundedCornerShape(8.dp))
+                                                                .clickable {
+                                                                    dp.photoThumbnails[pName]?.let { b64 ->
+                                                                        zoomedPhotoPair = pName to b64
+                                                                    }
+                                                                }
                                                         )
                                                     }
                                                     Text(pName.take(12), fontSize = 9.sp)
@@ -1304,6 +1313,32 @@ private fun UsersTabView(vm: AdminViewModel) {
             },
             confirmButton = {
                 TextButton(onClick = { vm.selectedUserDetails = null }) { Text("Close") }
+            }
+        )
+    }
+
+    zoomedPhotoPair?.let { (label, b64) ->
+        val zoomBmp = remember(label, b64) {
+            runCatching {
+                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
+        }
+        AlertDialog(
+            onDismissRequest = { zoomedPhotoPair = null },
+            title = { Text(label, fontSize = 14.sp) },
+            text = {
+                if (zoomBmp != null) {
+                    Image(
+                        bitmap = zoomBmp,
+                        contentDescription = label,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth().height(320.dp).clip(RoundedCornerShape(12.dp))
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { zoomedPhotoPair = null }) { Text("Close") }
             }
         )
     }
