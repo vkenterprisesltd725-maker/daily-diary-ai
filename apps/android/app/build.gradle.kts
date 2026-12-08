@@ -13,8 +13,8 @@ android {
         applicationId = "com.dailydiary.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.2.2"
 
         buildConfigField("String", "API_BASE_URL", "\"https://api.vikalabs.in\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"669760015721-fillg5frtbamqt98te99r9j3hm6r768u.apps.googleusercontent.com\"")
@@ -99,6 +99,7 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services)
     implementation(libs.google.identity.googleid)
+    implementation(libs.play.services.auth)
     implementation(libs.androidx.work.runtime)
     implementation(libs.okhttp)
 }

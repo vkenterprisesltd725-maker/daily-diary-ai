@@ -72,6 +72,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.util.Calendar
 import com.dailydiary.app.R
+import com.dailydiary.app.data.drive.rememberGoogleDriveAuthTrigger
 import com.dailydiary.app.theme.CozyPalette
 import com.dailydiary.app.theme.JournalThemePreset
 import com.dailydiary.app.theme.LiquidGlassCard
@@ -118,6 +119,7 @@ fun ProfileAndSettingsHubScreen(vm: JournalViewModel) {
 @Composable
 private fun ProfileHomeView(vm: JournalViewModel) {
     val context = LocalContext.current
+    val launchDriveAuth = rememberGoogleDriveAuthTrigger(vm)
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.updateProfileAvatar(uri)
     }
@@ -216,12 +218,17 @@ private fun ProfileHomeView(vm: JournalViewModel) {
             Text("Own Google Drive Encrypted Sync", style = MaterialTheme.typography.titleMedium)
         }
         Spacer(Modifier.height(6.dp))
-        Text("Snapshots stay encrypted with your local AES-256 key inside your Drive appDataFolder.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            if (vm.hasDriveAccess) "Connected! Snapshots stay encrypted with your local AES-256 key inside your Drive appDataFolder."
+            else "Grant private Google Drive appDataFolder access to back up encrypted diary snapshots automatically.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Spacer(Modifier.height(10.dp))
-        Button(onClick = { vm.triggerDriveSync(context) }, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) {
+        Button(onClick = { launchDriveAuth() }, shape = RoundedCornerShape(50), modifier = Modifier.fillMaxWidth()) {
             Icon(painter = painterResource(R.drawable.ic_cloud), contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Sync Encrypted Snapshot Now")
+            Text(if (vm.hasDriveAccess) "Sync Encrypted Snapshot to Drive" else "Grant Google Drive Access & Sync")
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(

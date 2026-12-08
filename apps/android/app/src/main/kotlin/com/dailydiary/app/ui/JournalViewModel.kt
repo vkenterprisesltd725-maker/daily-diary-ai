@@ -147,7 +147,9 @@ class JournalViewModel(
     var gender by mutableStateOf(prefs.getString("gender", "") ?: "")
     var avatarBase64 by mutableStateOf(prefs.getString("avatar_base64", "") ?: "")
     var loginType by mutableStateOf(prefs.getString("login_type", "MAIL_OTP") ?: "MAIL_OTP")
+    var hasDriveAccess by mutableStateOf(!prefs.getString("gdrive_access_token", null).isNullOrBlank())
     val hasVaultReady: Boolean get() = prefs.getBoolean("vault_ready", false)
+    var showDrivePromptDialog by mutableStateOf(false)
 
     var statusMessage by mutableStateOf<String?>(null)
     var authBusy by mutableStateOf(false)
@@ -967,10 +969,42 @@ class JournalViewModel(
         }
     }
 
+    fun markDrivePromptShown() {
+        showDrivePromptDialog = false
+        prefs.edit().putBoolean("drive_prompt_shown", true).apply()
+    }
+
+    fun maybePromptForDriveAccess() {
+        if (apiClient.accessToken != null && !hasDriveAccess && !prefs.getBoolean("drive_prompt_shown", false)) {
+            showDrivePromptDialog = true
+        }
+    }
+
+    fun onDriveAuthorized(context: Context, accessToken: String?) {
+        val clean = accessToken?.trim().orEmpty()
+        if (clean.isNotBlank()) {
+            prefs.edit()
+                .putString("gdrive_access_token", clean)
+                .putBoolean("drive_prompt_shown", true)
+                .apply()
+            hasDriveAccess = true
+            showDrivePromptDialog = false
+            soundPlayer.playVaultUnlock()
+            GDriveSyncWorker.schedule(context, wifiOnlySync)
+            statusMessage = "Google Drive connected & encrypted backup started"
+        } else {
+            statusMessage = "Google Drive access token unavailable — retry Sync"
+        }
+    }
+
     fun triggerDriveSync(context: Context) {
         soundPlayer.playPaperClick()
         GDriveSyncWorker.schedule(context, wifiOnlySync)
-        statusMessage = "Encrypted backup queued for own Google Drive"
+        statusMessage = if (hasDriveAccess) {
+            "Encrypted snapshot syncing to your Google Drive"
+        } else {
+            "Encrypted snapshot staged locally"
+        }
     }
 
     fun submitBug(category: String, severity: String, description: String) {

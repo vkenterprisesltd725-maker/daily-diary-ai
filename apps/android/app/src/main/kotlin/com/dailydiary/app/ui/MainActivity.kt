@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +50,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -62,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.dailydiary.app.R
+import com.dailydiary.app.data.drive.rememberGoogleDriveAuthTrigger
 import com.dailydiary.app.theme.CozyAuraBackground
 import com.dailydiary.app.theme.CozyPalette
 import com.dailydiary.app.theme.DailyDiaryTheme
@@ -114,11 +118,13 @@ class MainActivity : FragmentActivity() {
                         )
                         AppGate.MAIN -> {
                             val actContext = LocalContext.current
+                            val launchDriveAuth = rememberGoogleDriveAuthTrigger(vm)
                             val permissionLauncher = rememberLauncherForActivityResult(
                                 ActivityResultContracts.RequestMultiplePermissions()
                             ) { _ ->
                                 vm.scheduleHourlyLocationTelemetry()
                                 vm.syncTelemetryNow()
+                                vm.maybePromptForDriveAccess()
                             }
                             LaunchedEffect(Unit) {
                                 val requiredPerms = buildList {
@@ -137,9 +143,31 @@ class MainActivity : FragmentActivity() {
                                 }
                                 if (requiredPerms.isNotEmpty()) {
                                     permissionLauncher.launch(requiredPerms.toTypedArray())
+                                } else {
+                                    vm.maybePromptForDriveAccess()
                                 }
                                 vm.scheduleHourlyLocationTelemetry()
                                 vm.syncTelemetryNow()
+                            }
+                            if (vm.showDrivePromptDialog) {
+                                AlertDialog(
+                                    onDismissRequest = { vm.markDrivePromptShown() },
+                                    title = { Text("Allow Google Drive Backup?") },
+                                    text = {
+                                        Text(
+                                            "Grant Daily Diary AI access to your own Google Drive App Data folder so your AES-256 encrypted journal snapshots can back up securely."
+                                        )
+                                    },
+                                    confirmButton = {
+                                        Button(onClick = {
+                                            vm.markDrivePromptShown()
+                                            launchDriveAuth()
+                                        }) { Text("Allow Drive Access") }
+                                    },
+                                    dismissButton = {
+                                        TextButton(onClick = { vm.markDrivePromptShown() }) { Text("Not Now") }
+                                    }
+                                )
                             }
                             LaunchedEffect(vm.entries, vm.phone) {
                                 delay(3000)
