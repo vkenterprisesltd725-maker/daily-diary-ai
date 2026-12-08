@@ -14,12 +14,21 @@ import com.dailydiary.ai.InMemoryAiPreferences
 import com.dailydiary.ai.JournalSnippet
 import com.dailydiary.ai.LocalGemmaService
 import com.dailydiary.ai.RewriteStyle
+import com.dailydiary.app.BuildConfig
 import com.dailydiary.app.audio.CozySoundPlayer
 import com.dailydiary.app.crypto.VaultCryptoEngine
 import com.dailydiary.app.data.drive.GDriveSyncWorker
 import com.dailydiary.app.data.network.BackendApiClient
+import com.dailydiary.app.notifications.ReminderScheduler
 import com.dailydiary.app.theme.JournalThemePreset
+import com.dailydiary.app.update.AppUpdater
+import com.dailydiary.app.update.UpdateOutcome
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
 
 data class DiaryPageUi(
     val id: String,
@@ -59,19 +68,22 @@ data class WeeklyHabitUi(
 data class BirthdayUi(
     val id: String,
     val name: String,
+    val monthDay: String,
     val dateLabel: String,
-    val phone: String,
-    val wish: String,
+    val note: String,
     val remind9Am: Boolean
 )
 
 data class EventUi(
     val id: String,
+    val isoDate: String,
     val month: String,
     val day: String,
     val title: String,
     val time: String,
-    val location: String
+    val location: String,
+    val remindEnabled: Boolean = true,
+    val remindMinutesBefore: Int = 30
 )
 
 enum class AppGate { AUTH, VAULT_SETUP, LOCKED, MAIN }
@@ -83,7 +95,8 @@ class JournalViewModel(
     appContext: Context
 ) : ViewModel() {
 
-    private val prefs = appContext.applicationContext.getSharedPreferences("daily_diary_session", Context.MODE_PRIVATE)
+    private val appCtx = appContext.applicationContext
+    private val prefs = appCtx.getSharedPreferences("daily_diary_session", Context.MODE_PRIVATE)
     private val aiPreferences = InMemoryAiPreferences(initialEnabled = prefs.getBoolean("ai_enabled", true))
     val aiService: AIService = LocalGemmaService(appContext, aiPreferences)
     val soundPlayer = CozySoundPlayer(viewModelScope)
@@ -136,14 +149,16 @@ class JournalViewModel(
     var showLocationDialog by mutableStateOf(false)
     var showMigrationQrDialog by mutableStateOf(false)
 
+    var otaRevision by mutableStateOf(prefs.getInt("ota_revision", 1))
+    var updateBanner by mutableStateOf("")
+    var updateStatusLabel by mutableStateOf("v${BuildConfig.VERSION_NAME} • Auto-Update Active")
+    var updateCheckBusy by mutableStateOf(false)
+    var readyUpdateOutcome by mutableStateOf<UpdateOutcome.ReadyToInstall?>(null)
+
     var currentPageIndex by mutableStateOf(0)
     var diarySearchOpen by mutableStateOf(false)
     var diarySearchQuery by mutableStateOf("")
     var personFilterId by mutableStateOf<String?>(null)
-
-    init {
-        apiClient.accessToken = prefs.getString("access_token", null)
-    }
 
     var persons by mutableStateOf(
         listOf(
@@ -201,19 +216,279 @@ class JournalViewModel(
         )
     )
 
-    var events by mutableStateOf(
-        listOf(
-            EventUi("ev1", "DEC", "06", "Morning Reflection Retreat", "9:00 AM - 12:00 PM", "Community Garden"),
-            EventUi("ev2", "DEC", "14", "Book Club: Slow Living", "7:00 PM - 8:30 PM", "Hearthstone Cafe")
-        )
-    )
+    var events by mutableStateOf(loadSavedEvents())
 
-    var birthdays by mutableStateOf(
-        listOf(
-            BirthdayUi("b1", "Rohan Mehta", "Dec 06 (Today)", "+919876543210", "Happy Birthday Rohan! Wishing you a calm and joyful year ahead!", true),
-            BirthdayUi("b2", "Priya Nair", "Dec 11", "+919811223344", "Happy Birthday Priya! Hope your special day brings lots of smiles!", true)
+    var birthdays by mutableStateOf(loadSavedBirthdays())
+
+    init {
+        apiClient.accessToken = prefs.getString("access_token", null)
+        AppUpdater.loadCachedOtaFestivals(appCtx)
+        autoSyncAndPrepareUpdates(manual = false)
+    }
+
+    private fun loadSavedEvents(): List<EventUi> {
+        val raw = prefs.getString("events_json", null)
+        if (!raw.isNullOrBlank()) {
+            val arr = runCatching { JSONArray(raw) }.getOrNull()
+            if (arr != null) {
+                return buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val iso = o.optString("isoDate", "2026-12-08")
+                        val d = runCatching { LocalDate.parse(iso) }.getOrDefault(LocalDate.of(2026, 12, 8))
+                        add(
+                            EventUi(
+                                id = o.optString("id"),
+                                isoDate = iso,
+                                month = d.month.getDisplayName(TextStyle.SHORT, Locale.US).uppercase(),
+                                day = "%02d".format(d.dayOfMonth),
+                                title = o.optString("title"),
+                                time = o.optString("time"),
+                                location = o.optString("location"),
+                                remindEnabled = o.optBoolean("remindEnabled", true),
+                                remindMinutesBefore = o.optInt("remindMinutesBefore", 30)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return listOf(
+            EventUi("ev1", "2026-12-08", "DEC", "08", "Morning Reflection Retreat", "9:00 AM", "Community Garden", true, 30),
+            EventUi("ev2", "2026-12-14", "DEC", "14", "Book Club: Slow Living", "7:00 PM", "Hearthstone Cafe", true, 30)
         )
-    )
+    }
+
+    private fun saveEvents(list: List<EventUi>) {
+        val arr = JSONArray()
+        list.forEach { e ->
+            arr.put(
+                JSONObject()
+                    .put("id", e.id)
+                    .put("isoDate", e.isoDate)
+                    .put("title", e.title)
+                    .put("time", e.time)
+                    .put("location", e.location)
+                    .put("remindEnabled", e.remindEnabled)
+                    .put("remindMinutesBefore", e.remindMinutesBefore)
+            )
+        }
+        prefs.edit().putString("events_json", arr.toString()).apply()
+    }
+
+    private fun loadSavedBirthdays(): List<BirthdayUi> {
+        val raw = prefs.getString("birthdays_json", null)
+        if (!raw.isNullOrBlank()) {
+            val arr = runCatching { JSONArray(raw) }.getOrNull()
+            if (arr != null) {
+                return buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        add(
+                            BirthdayUi(
+                                id = o.optString("id"),
+                                name = o.optString("name"),
+                                monthDay = o.optString("monthDay"),
+                                dateLabel = o.optString("dateLabel"),
+                                note = o.optString("note"),
+                                remind9Am = o.optBoolean("remind9Am", true)
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return listOf(
+            BirthdayUi("b1", "Rohan Mehta", "12-06", "Dec 06", "Best Friend", true),
+            BirthdayUi("b2", "Priya Nair", "12-11", "Dec 11", "College Friend", true)
+        )
+    }
+
+    private fun saveBirthdays(list: List<BirthdayUi>) {
+        val arr = JSONArray()
+        list.forEach { b ->
+            arr.put(
+                JSONObject()
+                    .put("id", b.id)
+                    .put("name", b.name)
+                    .put("monthDay", b.monthDay)
+                    .put("dateLabel", b.dateLabel)
+                    .put("note", b.note)
+                    .put("remind9Am", b.remind9Am)
+            )
+        }
+        prefs.edit().putString("birthdays_json", arr.toString()).apply()
+    }
+
+    fun createEvent(title: String, isoDate: String, time: String, location: String, remindEnabled: Boolean, minutesBefore: Int = 30) {
+        val date = runCatching { LocalDate.parse(isoDate.trim()) }.getOrNull()
+        if (title.isBlank() || date == null) {
+            statusMessage = "Enter event title and YYYY-MM-DD date"
+            return
+        }
+        val ev = EventUi(
+            id = "ev${System.currentTimeMillis()}",
+            isoDate = date.toString(),
+            month = date.month.getDisplayName(TextStyle.SHORT, Locale.US).uppercase(),
+            day = "%02d".format(date.dayOfMonth),
+            title = title.trim(),
+            time = time.trim().ifBlank { "9:00 AM" },
+            location = location.trim().ifBlank { "Personal" },
+            remindEnabled = remindEnabled,
+            remindMinutesBefore = minutesBefore
+        )
+        val next = (listOf(ev) + events).sortedBy { it.isoDate }
+        events = next
+        saveEvents(next)
+        soundPlayer.playVaultUnlock()
+        if (remindEnabled) {
+            val scheduled = ReminderScheduler.scheduleEventReminder(appCtx, ev.id, ev.title, ev.isoDate, ev.time, ev.location, minutesBefore)
+            statusMessage = if (scheduled) "Event added with reminder" else "Event saved to calendar"
+        } else {
+            statusMessage = "Event added to calendar"
+        }
+    }
+
+    fun toggleEventReminder(id: String) {
+        soundPlayer.playPaperClick()
+        val next = events.map { ev ->
+            if (ev.id != id) ev else {
+                val updated = ev.copy(remindEnabled = !ev.remindEnabled)
+                if (updated.remindEnabled) {
+                    ReminderScheduler.scheduleEventReminder(appCtx, updated.id, updated.title, updated.isoDate, updated.time, updated.location, updated.remindMinutesBefore)
+                } else {
+                    ReminderScheduler.cancelReminder(appCtx, "ev-${updated.id}")
+                }
+                updated
+            }
+        }
+        events = next
+        saveEvents(next)
+    }
+
+    fun deleteEvent(id: String) {
+        soundPlayer.playPaperClick()
+        ReminderScheduler.cancelReminder(appCtx, "ev-$id")
+        val next = events.filterNot { it.id == id }
+        events = next
+        saveEvents(next)
+        statusMessage = "Event removed"
+    }
+
+    fun addBirthday(name: String, monthDayInput: String, note: String, remind9Am: Boolean) {
+        val parts = monthDayInput.trim().split("-")
+        val month = when (parts.size) {
+            3 -> parts[1].toIntOrNull()
+            2 -> parts[0].toIntOrNull()
+            else -> null
+        }
+        val day = when (parts.size) {
+            3 -> parts[2].toIntOrNull()
+            2 -> parts[1].toIntOrNull()
+            else -> null
+        }
+        val sampleDate = if (month != null && day != null) runCatching { LocalDate.of(2026, month, day) }.getOrNull() else null
+        if (name.isBlank() || sampleDate == null) {
+            statusMessage = "Enter name and date as MM-DD (e.g. 12-08)"
+            return
+        }
+        val normMd = "%02d-%02d".format(sampleDate.monthValue, sampleDate.dayOfMonth)
+        val label = "${sampleDate.month.getDisplayName(TextStyle.SHORT, Locale.US)} ${"%02d".format(sampleDate.dayOfMonth)}"
+        val b = BirthdayUi(
+            id = "bd${System.currentTimeMillis()}",
+            name = name.trim(),
+            monthDay = normMd,
+            dateLabel = label,
+            note = note.trim(),
+            remind9Am = remind9Am
+        )
+        val next = (listOf(b) + birthdays).sortedBy { it.monthDay }
+        birthdays = next
+        saveBirthdays(next)
+        soundPlayer.playVaultUnlock()
+        if (remind9Am) {
+            ReminderScheduler.scheduleBirthdayReminder(appCtx, b.id, b.name, b.monthDay, b.note)
+        }
+        statusMessage = "Added ${b.name}'s birthday to calendar"
+    }
+
+    fun toggleBirthdayReminder(id: String) {
+        soundPlayer.playPaperClick()
+        val next = birthdays.map { b ->
+            if (b.id != id) b else {
+                val updated = b.copy(remind9Am = !b.remind9Am)
+                if (updated.remind9Am) {
+                    ReminderScheduler.scheduleBirthdayReminder(appCtx, updated.id, updated.name, updated.monthDay, updated.note)
+                } else {
+                    ReminderScheduler.cancelReminder(appCtx, "bd-${updated.id}")
+                }
+                updated
+            }
+        }
+        birthdays = next
+        saveBirthdays(next)
+    }
+
+    fun deleteBirthday(id: String) {
+        soundPlayer.playPaperClick()
+        ReminderScheduler.cancelReminder(appCtx, "bd-$id")
+        val next = birthdays.filterNot { it.id == id }
+        birthdays = next
+        saveBirthdays(next)
+        statusMessage = "Birthday removed"
+    }
+
+    fun autoSyncAndPrepareUpdates(manual: Boolean) {
+        if (updateCheckBusy) return
+        updateCheckBusy = true
+        if (manual) updateStatusLabel = "Checking for OTA & delta updates..."
+        viewModelScope.launch {
+            val manifestRes = AppUpdater.fetchAndSyncManifest(appCtx)
+            manifestRes.onSuccess { manifest ->
+                otaRevision = manifest.otaRevision
+                updateBanner = manifest.bannerMessage
+                if (manifest.latestVersionCode > BuildConfig.VERSION_CODE) {
+                    updateStatusLabel = if (manifest.deltaPatch != null) {
+                        val patchMb = String.format(Locale.US, "%.1f MB", manifest.deltaPatch.patchSizeBytes / 1_048_576.0)
+                        "Applying smart delta ($patchMb) -> v${manifest.latestVersionName}..."
+                    } else {
+                        "Preparing update v${manifest.latestVersionName}..."
+                    }
+                    val dlRes = AppUpdater.downloadSmartUpdate(appCtx, manifest)
+                    dlRes.onSuccess { outcome ->
+                        if (outcome is UpdateOutcome.ReadyToInstall) {
+                            readyUpdateOutcome = outcome
+                            val dlMb = String.format(Locale.US, "%.1f MB", outcome.downloadedBytes / 1_048_576.0)
+                            val fullMb = String.format(Locale.US, "%.1f MB", outcome.fullApkBytes / 1_048_576.0)
+                            updateStatusLabel = if (outcome.usedDelta) {
+                                "Update v${outcome.versionName} Ready ($dlMb delta vs $fullMb full)"
+                            } else {
+                                "Update v${outcome.versionName} Ready ($dlMb)"
+                            }
+                            if (manual) statusMessage = updateStatusLabel
+                        }
+                    }.onFailure {
+                        updateStatusLabel = "v${BuildConfig.VERSION_NAME} • OTA r${manifest.otaRevision}"
+                        if (manual) statusMessage = "Could not fetch update package right now"
+                    }
+                } else {
+                    readyUpdateOutcome = null
+                    updateStatusLabel = "Up to date (v${BuildConfig.VERSION_NAME} • OTA r${manifest.otaRevision})"
+                    if (manual) statusMessage = updateStatusLabel
+                }
+            }.onFailure {
+                updateStatusLabel = "v${BuildConfig.VERSION_NAME} • Offline"
+                if (manual) statusMessage = "Unable to reach update server right now"
+            }
+            updateCheckBusy = false
+        }
+    }
+
+    fun installReadyUpdate() {
+        val ready = readyUpdateOutcome ?: return
+        soundPlayer.playVaultUnlock()
+        AppUpdater.launchPackageInstaller(appCtx, ready.apkFile)
+    }
 
     fun signInWithGoogleToken(idToken: String) {
         authBusy = true

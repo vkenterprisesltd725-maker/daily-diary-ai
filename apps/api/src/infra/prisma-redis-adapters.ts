@@ -6,6 +6,7 @@ import type {
   AdminAuditRecord,
   AdminUserDetailsRecord,
   AppStore,
+  AppUpdateManifestRecord,
   BootstrapFlags,
   BugReportRecord,
   BugStatus,
@@ -22,6 +23,20 @@ import type {
   VaultHeaderRecord
 } from '../core/types.js';
 import type { AppConfig } from '../config/env.js';
+
+const DEFAULT_UPDATE_MANIFEST: AppUpdateManifestRecord = {
+  latestVersionCode: 2,
+  latestVersionName: '1.1.0',
+  releaseNotes: 'Full Indian Festival Calendar, Events & Birthday Reminders, and Smart Delta Auto-Updates.',
+  fullApkUrl: 'https://api.vikalabs.in/downloads/daily-diary-ai-v1.0.0.apk',
+  fullApkSha256: '',
+  fullApkSizeBytes: 0,
+  otaRevision: 1,
+  bannerMessage: '',
+  extraFestivals: [],
+  deltaPatches: [],
+  updatedAt: new Date(0).toISOString()
+};
 
 const DEFAULT_FLAGS: BootstrapFlags = {
   enable_ai_offline_gemma: true,
@@ -216,6 +231,29 @@ export class PrismaAppStore implements AppStore {
     await this.prisma.systemConfig.upsert({
       where: { key: 'bootstrap_flags' },
       create: { key: 'bootstrap_flags', valueJson: next as unknown as Prisma.InputJsonValue, updatedBy },
+      update: { valueJson: next as unknown as Prisma.InputJsonValue, updatedBy }
+    });
+    return next;
+  }
+
+  async getAppUpdateManifest(): Promise<AppUpdateManifestRecord> {
+    const row = await this.prisma.systemConfig.findUnique({ where: { key: 'app_update_manifest' } });
+    return row ? { ...DEFAULT_UPDATE_MANIFEST, ...(row.valueJson as Partial<AppUpdateManifestRecord>) } : { ...DEFAULT_UPDATE_MANIFEST };
+  }
+
+  async updateAppUpdateManifest(
+    patch: Partial<Omit<AppUpdateManifestRecord, 'updatedAt'>>,
+    updatedBy: string
+  ): Promise<AppUpdateManifestRecord> {
+    const cur = await this.getAppUpdateManifest();
+    const next: AppUpdateManifestRecord = {
+      ...cur,
+      ...patch,
+      updatedAt: new Date().toISOString()
+    };
+    await this.prisma.systemConfig.upsert({
+      where: { key: 'app_update_manifest' },
+      create: { key: 'app_update_manifest', valueJson: next as unknown as Prisma.InputJsonValue, updatedBy },
       update: { valueJson: next as unknown as Prisma.InputJsonValue, updatedBy }
     });
     return next;

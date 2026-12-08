@@ -245,20 +245,56 @@ class MainActivity : FragmentActivity() {
                                         .fillMaxSize()
                                         .padding(padding)
                                 ) {
-                                    AnimatedContent(
-                                        targetState = vm.currentTab,
-                                        transitionSpec = {
-                                            val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                                            (slideInHorizontally(tween(280)) { it / 6 * dir } + fadeIn(tween(260))) togetherWith
-                                                (slideOutHorizontally(tween(220)) { -it / 6 * dir } + fadeOut(tween(200)))
-                                        },
-                                        label = "mainTabTransition"
-                                    ) { tab ->
-                                        when (tab) {
-                                            MainTab.DIARY -> DiaryHubScreen(vm)
-                                            MainTab.TODOS -> TodosScreen(vm)
-                                            MainTab.EVENTS -> EventsAndBirthdaysScreen(vm)
-                                            MainTab.PROFILE -> ProfileAndSettingsHubScreen(vm)
+                                    Column(modifier = Modifier.fillMaxSize()) {
+                                        AnimatedVisibility(visible = vm.readyUpdateOutcome != null) {
+                                            vm.readyUpdateOutcome?.let { ready ->
+                                                Surface(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                                                        .clickable { vm.installReadyUpdate() },
+                                                    shape = RoundedCornerShape(14.dp),
+                                                    color = MaterialTheme.colorScheme.primary
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween
+                                                    ) {
+                                                        Text(
+                                                            "Update v${ready.versionName} Ready — Tap to Install",
+                                                            color = MaterialTheme.colorScheme.onPrimary,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        Text(
+                                                            "Install",
+                                                            color = MaterialTheme.colorScheme.onPrimary,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.Bold
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                            AnimatedContent(
+                                                targetState = vm.currentTab,
+                                                transitionSpec = {
+                                                    val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                                                    (slideInHorizontally(tween(280)) { it / 6 * dir } + fadeIn(tween(260))) togetherWith
+                                                        (slideOutHorizontally(tween(220)) { -it / 6 * dir } + fadeOut(tween(200)))
+                                                },
+                                                label = "mainTabTransition"
+                                            ) { tab ->
+                                                when (tab) {
+                                                    MainTab.DIARY -> DiaryHubScreen(vm)
+                                                    MainTab.TODOS -> TodosScreen(vm)
+                                                    MainTab.EVENTS -> EventsAndBirthdaysScreen(vm)
+                                                    MainTab.PROFILE -> ProfileAndSettingsHubScreen(vm)
+                                                }
+                                            }
                                         }
                                     }
                                 }

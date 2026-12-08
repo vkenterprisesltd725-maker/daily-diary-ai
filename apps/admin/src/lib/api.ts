@@ -91,6 +91,26 @@ export interface AuditItem {
   createdAt: string;
 }
 
+export interface AppUpdateManifestAdmin {
+  latestVersionCode: number;
+  latestVersionName: string;
+  releaseNotes: string;
+  fullApkUrl: string;
+  fullApkSha256: string;
+  fullApkSizeBytes: number;
+  otaRevision: number;
+  bannerMessage: string;
+  extraFestivals: Array<{ name: string; date: string; category?: string; description?: string }>;
+  deltaPatches: Array<{
+    fromApkSha256: string;
+    patchUrl: string;
+    patchSha256: string;
+    patchSizeBytes: number;
+    targetApkSha256: string;
+  }>;
+  updatedAt: string;
+}
+
 async function req<T>(path: string, token: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -149,5 +169,8 @@ export const AdminApi = {
     req<BugReportItem>(`/api/v1/admin/feedback/bugs/${id}`, token, { method: 'PATCH', body: JSON.stringify({ status }) }),
   updateFlags: (token: string, patch: Partial<BootstrapFlags>) =>
     req<BootstrapFlags>('/api/v1/admin/flags', token, { method: 'PUT', body: JSON.stringify(patch) }),
+  getAppUpdate: (token: string) => req<AppUpdateManifestAdmin>('/api/v1/admin/app-update', token),
+  publishAppUpdate: (token: string, patch: Partial<Omit<AppUpdateManifestAdmin, 'updatedAt'>>) =>
+    req<AppUpdateManifestAdmin>('/api/v1/admin/app-update', token, { method: 'PUT', body: JSON.stringify(patch) }),
   getAudits: (token: string) => req<AuditItem[]>('/api/v1/admin/audit', token)
 };

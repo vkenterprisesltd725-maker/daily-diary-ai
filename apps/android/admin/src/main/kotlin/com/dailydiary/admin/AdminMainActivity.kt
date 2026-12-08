@@ -242,6 +242,11 @@ class AdminViewModel(private val context: Context) {
     var bugs by mutableStateOf(listOf<BugReportUi>())
     var reviews by mutableStateOf(listOf<ReviewUi>())
     var flags by mutableStateOf(FlagsUi())
+    var otaRevision by mutableIntStateOf(1)
+    var latestVersionCode by mutableIntStateOf(2)
+    var latestVersionName by mutableStateOf("1.1.0")
+    var releaseNotes by mutableStateOf("")
+    var deltaCount by mutableIntStateOf(0)
     var audits by mutableStateOf(listOf<AuditUi>())
     var userSearch by mutableStateOf("")
 
@@ -323,6 +328,14 @@ class AdminViewModel(private val context: Context) {
                 val oArr = JSONArray(jsonReq("GET", "/api/v1/admin/otp-logs"))
                 val fb = JSONObject(jsonReq("GET", "/api/v1/admin/feedback"))
                 val auArr = JSONArray(jsonReq("GET", "/api/v1/admin/audit"))
+                val upd = runCatching { JSONObject(jsonReq("GET", "/api/v1/admin/app-update")) }.getOrNull()
+                if (upd != null) {
+                    otaRevision = upd.optInt("otaRevision", 1)
+                    latestVersionCode = upd.optInt("latestVersionCode", 2)
+                    latestVersionName = upd.optString("latestVersionName", "1.1.0")
+                    releaseNotes = upd.optString("releaseNotes", "")
+                    deltaCount = upd.optJSONArray("deltaPatches")?.length() ?: 0
+                }
 
                 val ovUi = OverviewUi(
                     totalUsers = ov.optInt("totalUsers"),
@@ -610,6 +623,25 @@ class AdminViewModel(private val context: Context) {
             refreshAll()
         } catch (t: Throwable) {
             errorBanner = t.message ?: "Flag update failed"
+            busy = false
+        }
+    }
+
+    suspend fun bumpOtaUpdate(nextCode: Int, nextName: String, nextOtaRev: Int, notes: String) {
+        busy = true
+        try {
+            val payload = JSONObject()
+                .put("latestVersionCode", nextCode)
+                .put("latestVersionName", nextName.trim())
+                .put("otaRevision", nextOtaRev)
+                .put("releaseNotes", notes.trim())
+            withContext(Dispatchers.IO) {
+                jsonReq("PUT", "/api/v1/admin/app-update", payload)
+            }
+            statusBanner = "Published App Update v$nextName (OTA r$nextOtaRev)"
+            refreshAll()
+        } catch (t: Throwable) {
+            errorBanner = t.message ?: "App update publish failed"
             busy = false
         }
     }
@@ -1192,9 +1224,33 @@ private fun FlagsAndAuditTabView(vm: AdminViewModel) {
         Text("Remote Feature Flags", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         FlagRow("Offline Gemma AI", f.aiOfflineGemma, !vm.busy) { scope.launch { vm.pushFlags(f.copy(aiOfflineGemma = it)) } }
         FlagRow("Own Google Drive Sync", f.gdriveSync, !vm.busy) { scope.launch { vm.pushFlags(f.copy(gdriveSync = it)) } }
-        FlagRow("Birthday WhatsApp Wish", f.whatsappWish, !vm.busy) { scope.launch { vm.pushFlags(f.copy(whatsappWish = it)) } }
         FlagRow("Gmail SMTP OTP Delivery", f.mailOtp, !vm.busy) { scope.launch { vm.pushFlags(f.copy(mailOtp = it)) } }
         FlagRow("Maintenance Mode", f.maintenanceMode, !vm.busy) { scope.launch { vm.pushFlags(f.copy(maintenanceMode = it)) } }
+    }
+
+    AdminGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+        Text("App Auto-Update & Smart Delta OTA", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text(
+            "Current Target: v${vm.latestVersionName} (code ${vm.latestVersionCode}) • OTA r${vm.otaRevision} • ${vm.deltaCount} Delta Patch(es)",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (vm.releaseNotes.isNotBlank()) {
+            Text(vm.releaseNotes, fontSize = 12.sp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    scope.launch {
+                        vm.bumpOtaUpdate(vm.latestVersionCode, vm.latestVersionName, vm.otaRevision + 1, vm.releaseNotes)
+                    }
+                },
+                enabled = !vm.busy,
+                shape = RoundedCornerShape(50)
+            ) {
+                Text("Push OTA Sync (+1)", fontSize = 12.sp)
+            }
+        }
     }
 
     Text("Admin Audit Trail (${vm.audits.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

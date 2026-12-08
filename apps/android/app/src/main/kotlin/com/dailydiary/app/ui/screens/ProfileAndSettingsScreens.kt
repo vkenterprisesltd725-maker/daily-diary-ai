@@ -289,7 +289,36 @@ private fun AppSettingsView(vm: JournalViewModel) {
         }
     }
 
-    // Card 3: Legal, Support & Community Feedback
+    // Card 3: Smart Auto-Update & OTA Sync
+    LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(painter = painterResource(R.drawable.ic_cloud), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Auto App Updates (Smart Delta)", style = MaterialTheme.typography.titleMedium)
+                Text(vm.updateStatusLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { vm.soundPlayer.playPaperClick(); vm.autoSyncAndPrepareUpdates(manual = true) },
+                enabled = !vm.updateCheckBusy,
+                shape = RoundedCornerShape(50)
+            ) {
+                Text(if (vm.updateCheckBusy) "Checking..." else "Check Now", fontSize = 12.sp)
+            }
+            vm.readyUpdateOutcome?.let { ready ->
+                Button(
+                    onClick = { vm.installReadyUpdate() },
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text("Install v${ready.versionName}", fontSize = 12.sp)
+                }
+            }
+        }
+    }
+
+    // Card 4: Legal, Support & Community Feedback
     LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth(), contentPadding = 10.dp) {
         Text("Legal, Support & Community Feedback", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
         SettingsMenuRow(R.drawable.ic_privacy, "Privacy Policy (Zero-Knowledge)", "SQLCipher + Gemma Terms", { vm.soundPlayer.playPaperClick(); vm.profileSubView = ProfileSubView.PRIVACY_POLICY })

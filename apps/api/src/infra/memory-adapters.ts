@@ -3,6 +3,7 @@ import type {
   AdminAuditRecord,
   AdminUserDetailsRecord,
   AppStore,
+  AppUpdateManifestRecord,
   BootstrapFlags,
   BugReportRecord,
   BugStatus,
@@ -34,6 +35,19 @@ export class InMemoryAppStore implements AppStore {
     enable_mail_otp: true,
     maintenance_mode: false,
     min_android_version_code: 1
+  };
+  appUpdateManifest: AppUpdateManifestRecord = {
+    latestVersionCode: 2,
+    latestVersionName: '1.1.0',
+    releaseNotes: 'Full Indian Festival Calendar, Events & Birthday Reminders, and Smart Delta Auto-Updates.',
+    fullApkUrl: 'https://api.vikalabs.in/downloads/daily-diary-ai-v1.0.0.apk',
+    fullApkSha256: '',
+    fullApkSizeBytes: 0,
+    otaRevision: 1,
+    bannerMessage: '',
+    extraFestivals: [],
+    deltaPatches: [],
+    updatedAt: new Date(0).toISOString()
   };
 
   async ping(): Promise<boolean> { return true; }
@@ -236,6 +250,19 @@ export class InMemoryAppStore implements AppStore {
   async updateFlags(patch: Partial<BootstrapFlags>): Promise<BootstrapFlags> {
     this.flags = { ...this.flags, ...patch };
     return { ...this.flags };
+  }
+
+  async getAppUpdateManifest(): Promise<AppUpdateManifestRecord> {
+    return { ...this.appUpdateManifest };
+  }
+
+  async updateAppUpdateManifest(patch: Partial<Omit<AppUpdateManifestRecord, 'updatedAt'>>): Promise<AppUpdateManifestRecord> {
+    this.appUpdateManifest = {
+      ...this.appUpdateManifest,
+      ...patch,
+      updatedAt: new Date().toISOString()
+    };
+    return { ...this.appUpdateManifest };
   }
 
   async createAdminAudit(input: Omit<AdminAuditRecord, 'id' | 'createdAt'>): Promise<AdminAuditRecord> {

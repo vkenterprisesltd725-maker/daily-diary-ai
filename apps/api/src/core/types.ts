@@ -105,6 +105,28 @@ export interface BootstrapFlags {
   min_android_version_code: number;
 }
 
+export interface AppDeltaPatchEntry {
+  fromApkSha256: string;
+  patchUrl: string;
+  patchSha256: string;
+  patchSizeBytes: number;
+  targetApkSha256: string;
+}
+
+export interface AppUpdateManifestRecord {
+  latestVersionCode: number;
+  latestVersionName: string;
+  releaseNotes: string;
+  fullApkUrl: string;
+  fullApkSha256: string;
+  fullApkSizeBytes: number;
+  otaRevision: number;
+  bannerMessage: string;
+  extraFestivals: Array<{ name: string; date: string; category?: string; description?: string }>;
+  deltaPatches: AppDeltaPatchEntry[];
+  updatedAt: string;
+}
+
 export interface OtpEntry {
   hmac: string;
   attempts: number;
@@ -153,6 +175,12 @@ export interface AppStore {
 
   getFlags(): Promise<BootstrapFlags>;
   updateFlags(patch: Partial<BootstrapFlags>, updatedBy: string): Promise<BootstrapFlags>;
+
+  getAppUpdateManifest(): Promise<AppUpdateManifestRecord>;
+  updateAppUpdateManifest(
+    patch: Partial<Omit<AppUpdateManifestRecord, 'updatedAt'>>,
+    updatedBy: string
+  ): Promise<AppUpdateManifestRecord>;
 
   createAdminAudit(input: Omit<AdminAuditRecord, 'id' | 'createdAt'>): Promise<AdminAuditRecord>;
   listAdminAudits(): Promise<AdminAuditRecord[]>;

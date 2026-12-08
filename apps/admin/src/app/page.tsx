@@ -5,6 +5,7 @@ import {
   AdminApi,
   type AdminUser,
   type AdminUserDetails,
+  type AppUpdateManifestAdmin,
   type AuditItem,
   type AuthAnalytics,
   type BootstrapFlags,
@@ -34,19 +35,21 @@ export default function AdminDashboardPage() {
   const [bugs, setBugs] = useState<BugReportItem[]>([]);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [audits, setAudits] = useState<AuditItem[]>([]);
+  const [appUpdate, setAppUpdate] = useState<AppUpdateManifestAdmin | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
   const loadAll = useCallback(async (activeToken: string) => {
     setError('');
     try {
-      const [ov, an, us, otps, fb, au] = await Promise.all([
+      const [ov, an, us, otps, fb, au, upd] = await Promise.all([
         AdminApi.getOverview(activeToken),
         AdminApi.getAuthAnalytics(activeToken),
         AdminApi.getUsers(activeToken, userQuery),
         AdminApi.getOtpLogs(activeToken),
         AdminApi.getFeedback(activeToken),
-        AdminApi.getAudits(activeToken)
+        AdminApi.getAudits(activeToken),
+        AdminApi.getAppUpdate(activeToken)
       ]);
       setOverview(ov);
       setAnalytics(an);
@@ -55,6 +58,7 @@ export default function AdminDashboardPage() {
       setBugs(fb.bugReports);
       setReviews(fb.reviews);
       setAudits(au);
+      setAppUpdate(upd);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to fetch admin data');
     }
@@ -538,20 +542,92 @@ export default function AdminDashboardPage() {
       )}
 
       {section === 'flags' && overview && (
-        <section className="rounded-2xl border border-[#CFC5B9] bg-white p-4 space-y-3 text-xs">
-          <h2 className="text-sm font-semibold text-[#453722]">Remote Feature Flags</h2>
-          {(['enable_ai_offline_gemma', 'enable_gdrive_sync', 'enable_whatsapp_wish', 'enable_mail_otp', 'maintenance_mode'] as const).map((k) => (
-            <label key={k} className="flex items-center justify-between rounded-xl border border-[#EAE4DB] p-3 cursor-pointer">
-              <span className="font-mono font-medium">{k}</span>
-              <input
-                type="checkbox"
-                checked={overview.flags[k]}
-                onChange={(e) => void toggleFlag(k, e.target.checked)}
-                className="h-4 w-4 accent-[#453722]"
-              />
-            </label>
-          ))}
-        </section>
+        <div className="space-y-4">
+          <section className="rounded-2xl border border-[#CFC5B9] bg-white p-4 space-y-3 text-xs">
+            <h2 className="text-sm font-semibold text-[#453722]">Remote Feature Flags</h2>
+            {(['enable_ai_offline_gemma', 'enable_gdrive_sync', 'enable_whatsapp_wish', 'enable_mail_otp', 'maintenance_mode'] as const).map((k) => (
+              <label key={k} className="flex items-center justify-between rounded-xl border border-[#EAE4DB] p-3 cursor-pointer">
+                <span className="font-mono font-medium">{k}</span>
+                <input
+                  type="checkbox"
+                  checked={overview.flags[k]}
+                  onChange={(e) => void toggleFlag(k, e.target.checked)}
+                  className="h-4 w-4 accent-[#453722]"
+                />
+              </label>
+            ))}
+          </section>
+
+          {appUpdate && (
+            <section className="rounded-2xl border border-[#CFC5B9] bg-white p-4 space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-[#453722]">App Auto-Update &amp; Smart Delta OTA</h2>
+                <span className="rounded-full bg-[#F0DDBF] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[#453722]">
+                  v{appUpdate.latestVersionName} (code {appUpdate.latestVersionCode}) · OTA r{appUpdate.otaRevision} · {appUpdate.deltaPatches.length} delta(s)
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                <label className="space-y-1">
+                  <span className="text-[#6A5D45] block">Version Code</span>
+                  <input
+                    type="number"
+                    value={appUpdate.latestVersionCode}
+                    onChange={(e) => setAppUpdate({ ...appUpdate, latestVersionCode: Number(e.target.value) || 1 })}
+                    className="w-full rounded-lg border border-[#CFC5B9] px-2.5 py-1.5"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[#6A5D45] block">Version Name</span>
+                  <input
+                    type="text"
+                    value={appUpdate.latestVersionName}
+                    onChange={(e) => setAppUpdate({ ...appUpdate, latestVersionName: e.target.value })}
+                    className="w-full rounded-lg border border-[#CFC5B9] px-2.5 py-1.5"
+                  />
+                </label>
+                <label className="space-y-1">
+                  <span className="text-[#6A5D45] block">Zero-Redownload OTA Revision</span>
+                  <input
+                    type="number"
+                    value={appUpdate.otaRevision}
+                    onChange={(e) => setAppUpdate({ ...appUpdate, otaRevision: Number(e.target.value) || 1 })}
+                    className="w-full rounded-lg border border-[#CFC5B9] px-2.5 py-1.5"
+                  />
+                </label>
+              </div>
+              <label className="space-y-1 block">
+                <span className="text-[#6A5D45] block">Release Notes / Announcement</span>
+                <input
+                  type="text"
+                  value={appUpdate.releaseNotes}
+                  onChange={(e) => setAppUpdate({ ...appUpdate, releaseNotes: e.target.value })}
+                  className="w-full rounded-lg border border-[#CFC5B9] px-2.5 py-1.5"
+                />
+              </label>
+              <button
+                onClick={async () => {
+                  try {
+                    const updated = await AdminApi.publishAppUpdate(token, {
+                      latestVersionCode: appUpdate.latestVersionCode,
+                      latestVersionName: appUpdate.latestVersionName,
+                      releaseNotes: appUpdate.releaseNotes,
+                      otaRevision: appUpdate.otaRevision,
+                      bannerMessage: appUpdate.bannerMessage
+                    });
+                    setAppUpdate(updated);
+                    setNotice(`Published App Update v${updated.latestVersionName} (OTA r${updated.otaRevision})`);
+                    await loadAll(token);
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : 'Failed publishing update');
+                  }
+                }}
+                className="rounded-lg bg-[#453722] px-4 py-2 font-semibold text-white"
+              >
+                Publish Update / Bump OTA
+              </button>
+            </section>
+          )}
+        </div>
       )}
 
       {section === 'audit' && (

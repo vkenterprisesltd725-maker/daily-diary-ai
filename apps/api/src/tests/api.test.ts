@@ -340,3 +340,51 @@ test('SmtpEmailService automatically fails over from custom domain SMTP to Gmail
   assert.equal(sentTo.length, 1);
   assert.match(sentTo[0], /^smtp\.gmail\.com:Daily Diary AI <backup@gmail\.com>->user@example\.com$/);
 });
+
+test('App update manifest matches delta patch by installed APK hash and publishes OTA updates', async () => {
+  const harness = createTestHarness();
+  const app = await buildApp(harness);
+
+  const adminUser = await harness.store.upsertUserOnAuth({ email: 'root@vikalabs.in', displayName: 'Root' });
+  await harness.store.updateUser(adminUser.id, { role: 'SUPER_ADMIN', mfaVerified: true });
+  const adminToken = signAccessToken(
+    { sub: adminUser.id, email: adminUser.email, role: 'SUPER_ADMIN', mfa: true, sid: 'upd-sid' },
+    harness.config.JWT_ACCESS_SECRET
+  );
+
+  const pub = await app.inject({
+    method: 'PUT',
+    url: '/api/v1/admin/app-update',
+    headers: { authorization: `Bearer ${adminToken}` },
+    payload: {
+      latestVersionCode: 3,
+      latestVersionName: '1.2.0',
+      releaseNotes: 'Festival calendar OTA + delta',
+      otaRevision: 4,
+      bannerMessage: 'Happy Diwali OTA!',
+      extraFestivals: [{ name: 'Dev Diwali', date: '2026-11-24', category: 'FESTIVAL' }],
+      deltaPatches: [
+        {
+          fromApkSha256: 'OLDHASH12345678',
+          patchUrl: 'https://api.vikalabs.in/downloads/delta-1-to-3.ddp',
+          patchSha256: 'PATCHHASH123456',
+          patchSizeBytes: 1204500,
+          targetApkSha256: 'NEWHASH12345678'
+        }
+      ]
+    }
+  });
+  assert.equal(pub.statusCode, 200);
+
+  const matched = await app.inject({
+    method: 'GET',
+    url: '/api/v1/app/update-manifest?versionCode=2&apkSha256=oldhash12345678'
+  });
+  assert.equal(matched.statusCode, 200);
+  assert.equal(matched.json().latestVersionCode, 3);
+  assert.equal(matched.json().otaRevision, 4);
+  assert.equal(matched.json().extraFestivals.length, 1);
+  assert.equal(matched.json().deltaPatch.patchUrl, 'https://api.vikalabs.in/downloads/delta-1-to-3.ddp');
+
+  await app.close();
+});

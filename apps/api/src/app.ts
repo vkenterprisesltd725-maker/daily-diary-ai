@@ -119,6 +119,28 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     };
   });
 
+  // Public App Auto-Update & Zero-Redownload Live OTA Manifest
+  app.get('/api/v1/app/update-manifest', async (req) => {
+    const query = req.query as { versionCode?: string; apkSha256?: string };
+    const manifest = await store.getAppUpdateManifest();
+    const clientSha = (query.apkSha256 ?? '').trim().toUpperCase();
+    const deltaPatch = clientSha
+      ? manifest.deltaPatches.find((d) => d.fromApkSha256.toUpperCase() === clientSha) ?? null
+      : null;
+    return {
+      latestVersionCode: manifest.latestVersionCode,
+      latestVersionName: manifest.latestVersionName,
+      releaseNotes: manifest.releaseNotes,
+      fullApkUrl: manifest.fullApkUrl,
+      fullApkSha256: manifest.fullApkSha256,
+      fullApkSizeBytes: manifest.fullApkSizeBytes,
+      otaRevision: manifest.otaRevision,
+      bannerMessage: manifest.bannerMessage,
+      extraFestivals: manifest.extraFestivals,
+      deltaPatch
+    };
+  });
+
   // === AUTH: MAIL OTP REQUEST ===
   app.post('/api/v1/auth/otp/request', async (req, reply) => {
     const body = z.object({ email: z.string().email() }).safeParse(req.body);
@@ -673,6 +695,61 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       targetType: 'BUG_REPORT',
       targetId: params.id,
       diffJson: { status: body.data.status },
+      ipAddress: maskAndHashIp(req.ip, config.OTP_HMAC_PEPPER)
+    });
+    return updated;
+  });
+
+  app.get('/api/v1/admin/app-update', { preHandler: requireAdmin }, async () => store.getAppUpdateManifest());
+
+  app.put('/api/v1/admin/app-update', { preHandler: requireAdmin }, async (req, reply) => {
+    const body = z
+      .object({
+        latestVersionCode: z.number().int().positive().optional(),
+        latestVersionName: z.string().min(1).max(32).optional(),
+        releaseNotes: z.string().max(1000).optional(),
+        fullApkUrl: z.string().url().optional(),
+        fullApkSha256: z.string().max(128).optional(),
+        fullApkSizeBytes: z.number().int().nonnegative().optional(),
+        otaRevision: z.number().int().positive().optional(),
+        bannerMessage: z.string().max(300).optional(),
+        extraFestivals: z
+          .array(
+            z.object({
+              name: z.string().min(1).max(80),
+              date: z.string().min(4).max(16),
+              category: z.string().optional(),
+              description: z.string().max(240).optional()
+            })
+          )
+          .optional(),
+        deltaPatches: z
+          .array(
+            z.object({
+              fromApkSha256: z.string().min(8),
+              patchUrl: z.string().url(),
+              patchSha256: z.string().min(8),
+              patchSizeBytes: z.number().int().positive(),
+              targetApkSha256: z.string().min(8)
+            })
+          )
+          .optional()
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR' });
+
+    const updated = await store.updateAppUpdateManifest(body.data, req.authUser!.sub);
+    await store.createAdminAudit({
+      adminId: req.authUser!.sub,
+      action: 'APP_UPDATE_PUBLISHED',
+      targetType: 'APP_MANIFEST',
+      targetId: `v${updated.latestVersionName}-ota${updated.otaRevision}`,
+      diffJson: {
+        latestVersionCode: updated.latestVersionCode,
+        latestVersionName: updated.latestVersionName,
+        otaRevision: updated.otaRevision,
+        deltaCount: updated.deltaPatches.length
+      },
       ipAddress: maskAndHashIp(req.ip, config.OTP_HMAC_PEPPER)
     });
     return updated;
