@@ -20,6 +20,17 @@ export interface UserRecord {
   lastActiveAt: Date;
 }
 
+export interface AdminUserDetailsRecord extends UserRecord {
+  activeDevices: number;
+  hasGoogle: boolean;
+  sessions: SessionRecord[];
+  bugCount: number;
+  reviewCount: number;
+  otpCount: number;
+  vaultKeyVersion: number | null;
+  vaultKdfAlgorithm: string | null;
+}
+
 export interface SessionRecord {
   id: string;
   userId: string;
@@ -113,8 +124,12 @@ export interface AppStore {
   findUserByEmail(email: string): Promise<UserRecord | null>;
   findUserByGoogleSub(sub: string): Promise<UserRecord | null>;
   upsertUserOnAuth(input: { email: string; googleSub?: string; displayName?: string }): Promise<UserRecord>;
-  updateUser(id: string, patch: Partial<Pick<UserRecord, 'status' | 'planTier' | 'displayName' | 'role' | 'mfaVerified' | 'lastActiveAt'>>): Promise<UserRecord>;
+  updateUser(
+    id: string,
+    patch: Partial<Pick<UserRecord, 'status' | 'planTier' | 'displayName' | 'role' | 'emailVerified' | 'mfaVerified' | 'lastActiveAt'>>
+  ): Promise<UserRecord>;
   listUsers(query?: string): Promise<UserRecord[]>;
+  getUserDetails(userId: string): Promise<AdminUserDetailsRecord | null>;
   countActiveSessionsByUser(userId: string): Promise<number>;
 
   createSession(input: Omit<SessionRecord, 'id' | 'createdAt' | 'revokedAt'>): Promise<SessionRecord>;

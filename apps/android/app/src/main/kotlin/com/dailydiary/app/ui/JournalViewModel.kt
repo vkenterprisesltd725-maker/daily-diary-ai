@@ -472,7 +472,7 @@ class JournalViewModel(
             val res = apiClient.submitBugReport(category, severity, description)
             soundPlayer.playVaultUnlock()
             res.onSuccess {
-                statusMessage = "Bug report sent to OCI Admin Console"
+                statusMessage = "Bug report sent to Support Team"
                 profileSubView = ProfileSubView.APP_SETTINGS
             }.onFailure { err ->
                 statusMessage = "Sign in first to send bug report (${err.message})"

@@ -42,7 +42,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -142,7 +144,31 @@ data class AdminUserUi(
     val planTier: String,
     val status: String,
     val activeDevices: Int,
-    val hasGoogle: Boolean
+    val hasGoogle: Boolean,
+    val emailVerified: Boolean,
+    val mfaVerified: Boolean,
+    val createdAt: String,
+    val lastActiveAt: String
+)
+
+data class UserSessionUi(
+    val id: String,
+    val deviceName: String,
+    val deviceId: String,
+    val lastIp: String,
+    val revokedAt: String,
+    val expiresAt: String,
+    val createdAt: String
+)
+
+data class AdminUserDetailsUi(
+    val user: AdminUserUi,
+    val bugCount: Int,
+    val reviewCount: Int,
+    val otpCount: Int,
+    val vaultKeyVersion: Int?,
+    val vaultKdfAlgorithm: String?,
+    val sessions: List<UserSessionUi>
 )
 
 data class OtpLogUi(
@@ -200,7 +226,7 @@ class AdminViewModel(private val context: Context) {
 
     var darkTheme by mutableStateOf(false)
     var activeTab by mutableStateOf(AdminTab.OVERVIEW)
-    var adminEmail by mutableStateOf(prefs.getString("admin_email", "admin@dailydiary.app") ?: "admin@dailydiary.app")
+    var adminEmail by mutableStateOf(prefs.getString("admin_email", "vkenterprisesltd725@gmail.com") ?: "vkenterprisesltd725@gmail.com")
     var adminToken by mutableStateOf(prefs.getString("admin_token", "") ?: "")
     var adminRole by mutableStateOf(prefs.getString("admin_role", "SUPER_ADMIN") ?: "SUPER_ADMIN")
 
@@ -210,6 +236,8 @@ class AdminViewModel(private val context: Context) {
 
     var overview by mutableStateOf(OverviewUi())
     var users by mutableStateOf(listOf<AdminUserUi>())
+    var selectedUserDetails by mutableStateOf<AdminUserDetailsUi?>(null)
+    var showCreateAdminDialog by mutableStateOf(false)
     var otpLogs by mutableStateOf(listOf<OtpLogUi>())
     var bugs by mutableStateOf(listOf<BugReportUi>())
     var reviews by mutableStateOf(listOf<ReviewUi>())
@@ -324,18 +352,7 @@ class AdminViewModel(private val context: Context) {
                 val userList = buildList {
                     for (i in 0 until uArr.length()) {
                         val u = uArr.getJSONObject(i)
-                        add(
-                            AdminUserUi(
-                                id = u.optString("id"),
-                                email = u.optString("email"),
-                                displayName = u.optString("displayName", "Author"),
-                                role = u.optString("role", "USER"),
-                                planTier = u.optString("planTier", "FREE"),
-                                status = u.optString("status", "ACTIVE"),
-                                activeDevices = u.optInt("activeDevices", 0),
-                                hasGoogle = !u.isNull("googleSub") && u.optString("googleSub").isNotBlank()
-                            )
-                        )
+                        add(parseUserSummary(u))
                     }
                 }
 
@@ -422,6 +439,62 @@ class AdminViewModel(private val context: Context) {
         }
     }
 
+    private fun parseUserSummary(u: JSONObject): AdminUserUi = AdminUserUi(
+        id = u.optString("id"),
+        email = u.optString("email"),
+        displayName = u.optString("displayName", "Author"),
+        role = u.optString("role", "USER"),
+        planTier = u.optString("planTier", "FREE"),
+        status = u.optString("status", "ACTIVE"),
+        activeDevices = u.optInt("activeDevices", 0),
+        hasGoogle = u.optBoolean("hasGoogle", !u.isNull("googleSub") && u.optString("googleSub").isNotBlank()),
+        emailVerified = u.optBoolean("emailVerified", false),
+        mfaVerified = u.optBoolean("mfaVerified", false),
+        createdAt = u.optString("createdAt", ""),
+        lastActiveAt = u.optString("lastActiveAt", "")
+    )
+
+    suspend fun loadUserDetails(userId: String) {
+        busy = true
+        errorBanner = ""
+        try {
+            val details = withContext(Dispatchers.IO) {
+                val obj = JSONObject(jsonReq("GET", "/api/v1/admin/users/$userId"))
+                val sArr = obj.optJSONArray("sessions") ?: JSONArray()
+                val sessions = buildList {
+                    for (i in 0 until sArr.length()) {
+                        val s = sArr.getJSONObject(i)
+                        add(
+                            UserSessionUi(
+                                id = s.optString("id"),
+                                deviceName = s.optString("deviceName", "Android Device"),
+                                deviceId = s.optString("deviceId", ""),
+                                lastIp = s.optString("lastIp", ""),
+                                revokedAt = if (s.isNull("revokedAt")) "" else s.optString("revokedAt", ""),
+                                expiresAt = s.optString("expiresAt", ""),
+                                createdAt = s.optString("createdAt", "")
+                            )
+                        )
+                    }
+                }
+                AdminUserDetailsUi(
+                    user = parseUserSummary(obj),
+                    bugCount = obj.optInt("bugCount", 0),
+                    reviewCount = obj.optInt("reviewCount", 0),
+                    otpCount = obj.optInt("otpCount", 0),
+                    vaultKeyVersion = if (obj.isNull("vaultKeyVersion")) null else obj.optInt("vaultKeyVersion"),
+                    vaultKdfAlgorithm = if (obj.isNull("vaultKdfAlgorithm")) null else obj.optString("vaultKdfAlgorithm"),
+                    sessions = sessions
+                )
+            }
+            selectedUserDetails = details
+        } catch (t: Throwable) {
+            errorBanner = t.message ?: "Failed loading user details"
+        } finally {
+            busy = false
+        }
+    }
+
     suspend fun toggleUserStatus(user: AdminUserUi) {
         val next = if (user.status == "ACTIVE") "SUSPENDED" else "ACTIVE"
         busy = true
@@ -431,8 +504,60 @@ class AdminViewModel(private val context: Context) {
             }
             statusBanner = "${user.email} -> $next"
             refreshAll()
+            if (selectedUserDetails?.user?.id == user.id) loadUserDetails(user.id)
         } catch (t: Throwable) {
             errorBanner = t.message ?: "Status update failed"
+            busy = false
+        }
+    }
+
+    suspend fun updateUserRole(user: AdminUserUi, newRole: String) {
+        busy = true
+        try {
+            withContext(Dispatchers.IO) {
+                jsonReq("PATCH", "/api/v1/admin/users/${user.id}", JSONObject().put("role", newRole))
+            }
+            statusBanner = "${user.email} role -> $newRole"
+            refreshAll()
+            if (selectedUserDetails?.user?.id == user.id) loadUserDetails(user.id)
+        } catch (t: Throwable) {
+            errorBanner = t.message ?: "Role update failed"
+            busy = false
+        }
+    }
+
+    suspend fun toggleUserPlan(user: AdminUserUi) {
+        val next = if (user.planTier == "PRO") "FREE" else "PRO"
+        busy = true
+        try {
+            withContext(Dispatchers.IO) {
+                jsonReq("PATCH", "/api/v1/admin/users/${user.id}", JSONObject().put("planTier", next))
+            }
+            statusBanner = "${user.email} plan -> $next"
+            refreshAll()
+            if (selectedUserDetails?.user?.id == user.id) loadUserDetails(user.id)
+        } catch (t: Throwable) {
+            errorBanner = t.message ?: "Plan update failed"
+            busy = false
+        }
+    }
+
+    suspend fun createOrPromoteAdmin(email: String, displayName: String, role: String, planTier: String) {
+        busy = true
+        try {
+            withContext(Dispatchers.IO) {
+                val payload = JSONObject()
+                    .put("email", email.trim())
+                    .put("role", role)
+                    .put("planTier", planTier)
+                if (displayName.isNotBlank()) payload.put("displayName", displayName.trim())
+                jsonReq("POST", "/api/v1/admin/users", payload)
+            }
+            showCreateAdminDialog = false
+            statusBanner = "Saved ${email.trim()} as $role ($planTier)"
+            refreshAll()
+        } catch (t: Throwable) {
+            errorBanner = t.message ?: "Failed saving admin user"
             busy = false
         }
     }
@@ -446,6 +571,7 @@ class AdminViewModel(private val context: Context) {
             }
             statusBanner = "Revoked $count device session(s) for ${user.email}"
             refreshAll()
+            if (selectedUserDetails?.user?.id == user.id) loadUserDetails(user.id)
         } catch (t: Throwable) {
             errorBanner = t.message ?: "Revoke failed"
             busy = false
@@ -806,60 +932,185 @@ private fun OverviewTabView(vm: AdminViewModel) {
 @Composable
 private fun UsersTabView(vm: AdminViewModel) {
     val scope = rememberCoroutineScope()
-    OutlinedTextField(
-        value = vm.userSearch,
-        onValueChange = { vm.userSearch = it },
-        label = { Text("Search users by email or name") },
-        singleLine = true,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth()
-    )
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = vm.userSearch,
+            onValueChange = { vm.userSearch = it },
+            label = { Text("Search users by email or name") },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.weight(1f)
+        )
+        Button(
+            onClick = { vm.showCreateAdminDialog = true },
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text("+ Admin", fontSize = 12.sp)
+        }
+    }
     val q = vm.userSearch.trim()
     val filtered = vm.users.filter {
-        q.isEmpty() || it.email.contains(q, true) || it.displayName.contains(q, true)
+        q.isEmpty() || it.email.contains(q, true) || it.displayName.contains(q, true) || it.role.contains(q, true)
     }
     filtered.forEach { u ->
-        AdminGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+        AdminGlassCard(
+            darkTheme = vm.darkTheme,
+            modifier = Modifier.fillMaxWidth().clickable { scope.launch { vm.loadUserDetails(u.id) } }
+        ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(u.displayName, fontWeight = FontWeight.SemiBold)
                     Text(u.email, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = if (u.status == "ACTIVE") AdminPalette.OkGreen.copy(alpha = 0.16f) else AdminPalette.DangerRed.copy(alpha = 0.16f)
-                ) {
-                    Text(
-                        u.status,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (u.status == "ACTIVE") AdminPalette.OkGreen else AdminPalette.DangerRed,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (u.role != "USER") {
+                        Surface(shape = RoundedCornerShape(50), color = AdminPalette.Apricot.copy(alpha = 0.7f)) {
+                            Text(u.role, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = AdminPalette.Espresso, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (u.status == "ACTIVE") AdminPalette.OkGreen.copy(alpha = 0.16f) else AdminPalette.DangerRed.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            u.status,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (u.status == "ACTIVE") AdminPalette.OkGreen else AdminPalette.DangerRed,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
             Text(
-                "${u.role} • ${u.planTier} • ${u.activeDevices} device(s) • ${if (u.hasGoogle) "Google Linked" else "Email OTP"}",
+                "${u.role} • ${u.planTier} • ${u.activeDevices} device(s) • ${if (u.hasGoogle) "Google" else "Mail OTP"} • ${if (u.emailVerified) "Verified" else "Unverified"}",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { scope.launch { vm.loadUserDetails(u.id) } },
+                    enabled = !vm.busy,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text("Full Details", fontSize = 11.sp)
+                }
+                OutlinedButton(
+                    onClick = {
+                        val targetRole = if (u.role == "USER") "SUPER_ADMIN" else "USER"
+                        scope.launch { vm.updateUserRole(u, targetRole) }
+                    },
+                    enabled = !vm.busy && u.email != vm.adminEmail,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(if (u.role == "USER") "Make Admin" else "Set USER", fontSize = 11.sp)
+                }
+                OutlinedButton(
+                    onClick = { scope.launch { vm.toggleUserPlan(u) } },
+                    enabled = !vm.busy,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(if (u.planTier == "FREE") "Set PRO" else "Set FREE", fontSize = 11.sp)
+                }
                 OutlinedButton(
                     onClick = { scope.launch { vm.toggleUserStatus(u) } },
                     enabled = !vm.busy,
                     shape = RoundedCornerShape(50)
                 ) {
-                    Text(if (u.status == "ACTIVE") "Suspend" else "Activate", fontSize = 12.sp)
+                    Text(if (u.status == "ACTIVE") "Suspend" else "Activate", fontSize = 11.sp)
                 }
                 OutlinedButton(
                     onClick = { scope.launch { vm.revokeSessions(u) } },
                     enabled = !vm.busy && u.activeDevices > 0,
                     shape = RoundedCornerShape(50)
                 ) {
-                    Text("Revoke Sessions", fontSize = 12.sp)
+                    Text("Revoke", fontSize = 11.sp)
                 }
             }
         }
+    }
+
+    vm.selectedUserDetails?.let { details ->
+        val du = details.user
+        AlertDialog(
+            onDismissRequest = { vm.selectedUserDetails = null },
+            title = { Text("${du.displayName} (${du.role})") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Email: ${du.email}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("User ID: ${du.id}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Status: ${du.status}  •  Plan: ${du.planTier}", fontSize = 12.sp)
+                    Text("Auth: ${if (du.hasGoogle) "Google Linked" else "Email OTP Only"}  •  Verified: ${du.emailVerified}  •  MFA: ${du.mfaVerified}", fontSize = 12.sp)
+                    Text("Created: ${du.createdAt.take(19)}", fontSize = 11.sp)
+                    Text("Last Active: ${du.lastActiveAt.take(19)}", fontSize = 11.sp)
+                    Text("OTPs: ${details.otpCount}  •  Bugs: ${details.bugCount}  •  Reviews: ${details.reviewCount}", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("Vault Header: ${if (details.vaultKeyVersion != null) "${details.vaultKdfAlgorithm} (v${details.vaultKeyVersion})" else "Not uploaded"}", fontSize = 11.sp)
+
+                    Spacer(Modifier.height(4.dp))
+                    Text("Assign Role:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("USER", "SUPPORT", "ANALYST", "SUPER_ADMIN").forEach { roleOpt ->
+                            OutlinedButton(
+                                onClick = { scope.launch { vm.updateUserRole(du, roleOpt) } },
+                                enabled = !vm.busy && du.role != roleOpt && !(du.email == vm.adminEmail && roleOpt != "SUPER_ADMIN"),
+                                shape = RoundedCornerShape(50)
+                            ) { Text(roleOpt, fontSize = 10.sp) }
+                        }
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+                    Text("Recent Sessions (${details.sessions.size}):", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    if (details.sessions.isEmpty()) {
+                        Text("No device sessions logged.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        details.sessions.take(6).forEach { ses ->
+                            Text(
+                                "• ${ses.deviceName} (${ses.deviceId.take(8)}) | ${if (ses.revokedAt.isBlank()) "Active" else "Revoked"} | IP Hash ${ses.lastIp}",
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.selectedUserDetails = null }) { Text("Close") }
+            }
+        )
+    }
+
+    if (vm.showCreateAdminDialog) {
+        var newEmail by remember { mutableStateOf("") }
+        var newName by remember { mutableStateOf("") }
+        var selectedRole by remember { mutableStateOf("SUPER_ADMIN") }
+        AlertDialog(
+            onDismissRequest = { vm.showCreateAdminDialog = false },
+            title = { Text("Create or Promote Admin") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = newEmail, onValueChange = { newEmail = it }, label = { Text("User Email") }, singleLine = true)
+                    OutlinedTextField(value = newName, onValueChange = { newName = it }, label = { Text("Display Name (optional)") }, singleLine = true)
+                    Text("Role:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("SUPER_ADMIN", "SUPPORT", "ANALYST").forEach { r ->
+                            if (selectedRole == r) {
+                                Button(onClick = {}, shape = RoundedCornerShape(50)) { Text(r, fontSize = 10.sp) }
+                            } else {
+                                OutlinedButton(onClick = { selectedRole = r }, shape = RoundedCornerShape(50)) { Text(r, fontSize = 10.sp) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { scope.launch { vm.createOrPromoteAdmin(newEmail, newName, selectedRole, "PRO") } },
+                    enabled = !vm.busy && newEmail.contains("@")
+                ) { Text("Save Admin") }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.showCreateAdminDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 

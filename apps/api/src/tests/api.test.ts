@@ -214,9 +214,10 @@ test('Zero-knowledge Vault Header, Device Migration QR token & Feedback -> Admin
   });
   assert.equal(revRes.statusCode, 201);
 
-  // Regular user cannot call Admin API
+  // Regular user cannot call Admin API and receives clean Access denied message
   const forbidden = await app.inject({ method: 'GET', url: '/api/v1/admin/overview', headers: userAuth });
   assert.equal(forbidden.statusCode, 403);
+  assert.equal(forbidden.json().message, 'Access denied');
 
   // Create Admin with TOTP MFA verified
   const adminUser = await harness.store.upsertUserOnAuth({ email: 'admin@dailydiary.local', displayName: 'Root Admin' });
@@ -226,6 +227,33 @@ test('Zero-knowledge Vault Header, Device Migration QR token & Feedback -> Admin
     harness.config.JWT_ACCESS_SECRET
   );
   const adminAuth = { authorization: `Bearer ${adminToken}` };
+
+  // Super Admin can fetch full user details and promote user to Admin (or provision new admin)
+  const detailsRes = await app.inject({ method: 'GET', url: `/api/v1/admin/users/${user.id}`, headers: adminAuth });
+  assert.equal(detailsRes.statusCode, 200);
+  assert.equal(detailsRes.json().bugCount, 1);
+  assert.equal(detailsRes.json().reviewCount, 1);
+  assert.equal(detailsRes.json().sessions.length >= 1, true);
+
+  const promoteRes = await app.inject({
+    method: 'PATCH',
+    url: `/api/v1/admin/users/${user.id}`,
+    headers: adminAuth,
+    payload: { role: 'SUPER_ADMIN', planTier: 'PRO' }
+  });
+  assert.equal(promoteRes.statusCode, 200);
+  assert.equal(promoteRes.json().role, 'SUPER_ADMIN');
+  assert.equal(promoteRes.json().planTier, 'PRO');
+  assert.equal(promoteRes.json().mfaVerified, true);
+
+  const provisionRes = await app.inject({
+    method: 'POST',
+    url: '/api/v1/admin/users',
+    headers: adminAuth,
+    payload: { email: 'co-admin@vikalabs.in', displayName: 'Co-Admin', role: 'SUPPORT', planTier: 'PRO' }
+  });
+  assert.equal(provisionRes.statusCode, 201);
+  assert.equal(provisionRes.json().role, 'SUPPORT');
 
   const overview = await app.inject({ method: 'GET', url: '/api/v1/admin/overview', headers: adminAuth });
   assert.equal(overview.statusCode, 200);
@@ -277,7 +305,7 @@ test('Zero-knowledge Vault Header, Device Migration QR token & Feedback -> Admin
 
   const audits = await app.inject({ method: 'GET', url: '/api/v1/admin/audit', headers: adminAuth });
   assert.equal(audits.statusCode, 200);
-  assert.equal(audits.json().length, 4);
+  assert.equal(audits.json().length, 6);
 
   await app.close();
 });

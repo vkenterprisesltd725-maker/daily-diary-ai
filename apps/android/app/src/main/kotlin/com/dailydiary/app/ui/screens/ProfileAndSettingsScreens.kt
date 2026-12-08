@@ -293,7 +293,7 @@ private fun AppSettingsView(vm: JournalViewModel) {
     LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth(), contentPadding = 10.dp) {
         Text("Legal, Support & Community Feedback", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
         SettingsMenuRow(R.drawable.ic_privacy, "Privacy Policy (Zero-Knowledge)", "SQLCipher + Gemma Terms", { vm.soundPlayer.playPaperClick(); vm.profileSubView = ProfileSubView.PRIVACY_POLICY })
-        SettingsMenuRow(R.drawable.ic_bug, "Report a Bug", "Sends ticket to OCI Admin Console", { vm.soundPlayer.playPaperClick(); vm.profileSubView = ProfileSubView.BUG_REPORT })
+        SettingsMenuRow(R.drawable.ic_bug, "Report a Bug", "Sends ticket to Support Team", { vm.soundPlayer.playPaperClick(); vm.profileSubView = ProfileSubView.BUG_REPORT })
         SettingsMenuRow(R.drawable.ic_star, "Reviews & Suggestions", "Share 5-star feedback & ideas", { vm.soundPlayer.playPaperClick(); vm.profileSubView = ProfileSubView.REVIEWS })
     }
 }

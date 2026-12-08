@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type {
   AdminAuditRecord,
+  AdminUserDetailsRecord,
   AppStore,
   BootstrapFlags,
   BugReportRecord,
@@ -90,7 +91,7 @@ export class InMemoryAppStore implements AppStore {
 
   async updateUser(
     id: string,
-    patch: Partial<Pick<UserRecord, 'status' | 'planTier' | 'displayName' | 'role' | 'mfaVerified' | 'lastActiveAt'>>
+    patch: Partial<Pick<UserRecord, 'status' | 'planTier' | 'displayName' | 'role' | 'emailVerified' | 'mfaVerified' | 'lastActiveAt'>>
   ): Promise<UserRecord> {
     const cur = this.users.get(id);
     if (!cur) throw new Error('User not found');
@@ -104,6 +105,31 @@ export class InMemoryAppStore implements AppStore {
     return [...this.users.values()]
       .filter((u) => !q || u.email.includes(q) || u.displayName.toLowerCase().includes(q))
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }
+
+  async getUserDetails(userId: string): Promise<AdminUserDetailsRecord | null> {
+    const user = this.users.get(userId);
+    if (!user) return null;
+    const now = Date.now();
+    const sessions = [...this.sessions.values()]
+      .filter((s) => s.userId === userId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    const activeDevices = sessions.filter((s) => !s.revokedAt && s.expiresAt.getTime() > now).length;
+    const bugCount = [...this.bugs.values()].filter((b) => b.userId === userId).length;
+    const reviewCount = this.reviews.filter((r) => r.userId === userId).length;
+    const otpCount = this.otpLogs.filter((o) => o.email === user.email).length;
+    const vault = this.vaults.get(userId);
+    return {
+      ...user,
+      activeDevices,
+      hasGoogle: Boolean(user.googleSub),
+      sessions,
+      bugCount,
+      reviewCount,
+      otpCount,
+      vaultKeyVersion: vault?.keyVersion ?? null,
+      vaultKdfAlgorithm: vault?.kdfAlgorithm ?? null
+    };
   }
 
   async countActiveSessionsByUser(userId: string): Promise<number> {

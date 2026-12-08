@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   AdminApi,
   type AdminUser,
+  type AdminUserDetails,
   type AuditItem,
   type AuthAnalytics,
   type BootstrapFlags,
@@ -25,6 +26,10 @@ export default function AdminDashboardPage() {
   const [analytics, setAnalytics] = useState<AuthAnalytics | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [userQuery, setUserQuery] = useState('');
+  const [selectedUser, setSelectedUser] = useState<AdminUserDetails | null>(null);
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [newAdminName, setNewAdminName] = useState('');
+  const [newAdminRole, setNewAdminRole] = useState<'SUPER_ADMIN' | 'SUPPORT' | 'ANALYST'>('SUPER_ADMIN');
   const [otpLogs, setOtpLogs] = useState<OtpLogItem[]>([]);
   const [bugs, setBugs] = useState<BugReportItem[]>([]);
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
@@ -272,10 +277,61 @@ export default function AdminDashboardPage() {
       )}
 
       {section === 'users' && (
-        <section className="rounded-2xl border border-[#CFC5B9] bg-white p-4 space-y-3">
+        <section className="rounded-2xl border border-[#CFC5B9] bg-white p-4 space-y-4">
           <div className="rounded-xl bg-[#F9F2EF] p-3 text-xs text-[#4C463D]">
-            Zero-Knowledge Enforcement: Diary prose, photos, locations, people, and birthdays are encrypted on-device and synced to each user&apos;s own Google Drive.
+            Zero-Knowledge Enforcement: Diary prose, photos, locations, people, and birthdays stay encrypted on-device and synced only to the user&apos;s own Google Drive.
           </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!newAdminEmail.trim()) return;
+              try {
+                await AdminApi.createOrPromoteUser(token, {
+                  email: newAdminEmail.trim(),
+                  displayName: newAdminName.trim() || undefined,
+                  role: newAdminRole,
+                  planTier: 'PRO'
+                });
+                setNotice(`Saved ${newAdminEmail.trim()} as ${newAdminRole}`);
+                setNewAdminEmail('');
+                setNewAdminName('');
+                await loadAll(token);
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Failed updating admin');
+              }
+            }}
+            className="flex flex-wrap items-center gap-2 rounded-xl border border-[#EAE4DB] bg-[#FCF9F6] p-3 text-xs"
+          >
+            <span className="font-semibold text-[#453722]">Create / Make Admin:</span>
+            <input
+              type="email"
+              placeholder="user@gmail.com"
+              value={newAdminEmail}
+              onChange={(e) => setNewAdminEmail(e.target.value)}
+              className="rounded-lg border border-[#CFC5B9] px-2.5 py-1.5"
+            />
+            <input
+              type="text"
+              placeholder="Name (optional)"
+              value={newAdminName}
+              onChange={(e) => setNewAdminName(e.target.value)}
+              className="rounded-lg border border-[#CFC5B9] px-2.5 py-1.5"
+            />
+            <select
+              value={newAdminRole}
+              onChange={(e) => setNewAdminRole(e.target.value as 'SUPER_ADMIN' | 'SUPPORT' | 'ANALYST')}
+              className="rounded-lg border border-[#CFC5B9] px-2.5 py-1.5"
+            >
+              <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+              <option value="SUPPORT">SUPPORT</option>
+              <option value="ANALYST">ANALYST</option>
+            </select>
+            <button type="submit" className="rounded-lg bg-[#453722] px-3 py-1.5 font-semibold text-white">
+              Save Role
+            </button>
+          </form>
+
           <div className="flex gap-2">
             <input
               type="text"
@@ -292,9 +348,10 @@ export default function AdminDashboardPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#EAE4DB] text-[#6A5D45]">
                 <tr>
-                  <th className="py-2">Email</th>
+                  <th className="py-2">User</th>
                   <th className="py-2">Role</th>
                   <th className="py-2">Tier</th>
+                  <th className="py-2">Auth</th>
                   <th className="py-2">Devices</th>
                   <th className="py-2">Status</th>
                   <th className="py-2 text-right">Actions</th>
@@ -303,12 +360,56 @@ export default function AdminDashboardPage() {
               <tbody>
                 {users.map((u) => (
                   <tr key={u.id} className="border-b last:border-0 border-[#F3EDE9]">
-                    <td className="py-2.5 font-medium">{u.email}</td>
-                    <td className="py-2.5">{u.role}</td>
-                    <td className="py-2.5">{u.planTier}</td>
+                    <td className="py-2.5">
+                      <div className="font-medium text-[#453722]">{u.displayName}</div>
+                      <div className="text-[11px] text-[#6A5D45]">{u.email}</div>
+                    </td>
+                    <td className="py-2.5">
+                      <select
+                        value={u.role}
+                        disabled={u.email === adminEmail}
+                        onChange={async (e) => {
+                          try {
+                            const role = e.target.value as AdminUser['role'];
+                            await AdminApi.patchUser(token, u.id, { role });
+                            setNotice(`${u.email} -> ${role}`);
+                            await loadAll(token);
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Role change failed');
+                          }
+                        }}
+                        className="rounded border border-[#CFC5B9] px-2 py-1 text-[11px]"
+                      >
+                        <option value="USER">USER</option>
+                        <option value="SUPPORT">SUPPORT</option>
+                        <option value="ANALYST">ANALYST</option>
+                        <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                      </select>
+                    </td>
+                    <td className="py-2.5">
+                      <button
+                        onClick={async () => {
+                          await AdminApi.patchUser(token, u.id, { planTier: u.planTier === 'FREE' ? 'PRO' : 'FREE' });
+                          await loadAll(token);
+                        }}
+                        className="rounded border border-[#CFC5B9] px-2 py-0.5 font-medium"
+                      >
+                        {u.planTier}
+                      </button>
+                    </td>
+                    <td className="py-2.5">{u.hasGoogle ? 'Google' : 'Mail OTP'}</td>
                     <td className="py-2.5">{u.activeDevices}</td>
                     <td className="py-2.5 font-semibold">{u.status}</td>
-                    <td className="py-2.5 text-right space-x-1.5">
+                    <td className="py-2.5 text-right space-x-1.5 whitespace-nowrap">
+                      <button
+                        onClick={async () => {
+                          const det = await AdminApi.getUserDetails(token, u.id);
+                          setSelectedUser(det);
+                        }}
+                        className="rounded border border-[#453722] px-2 py-1 text-[#453722] font-medium"
+                      >
+                        Details
+                      </button>
                       <button
                         onClick={async () => {
                           await AdminApi.patchUser(token, u.id, { status: u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE' });
@@ -325,7 +426,7 @@ export default function AdminDashboardPage() {
                         }}
                         className="rounded bg-[#453722] px-2 py-1 text-white"
                       >
-                        Revoke Sessions
+                        Revoke
                       </button>
                     </td>
                   </tr>
@@ -333,6 +434,39 @@ export default function AdminDashboardPage() {
               </tbody>
             </table>
           </div>
+
+          {selectedUser && (
+            <div className="rounded-xl border border-[#CFC5B9] bg-[#FCF9F6] p-4 text-xs space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="font-bold text-[#453722]">
+                  Full User Details: {selectedUser.displayName} ({selectedUser.email})
+                </h3>
+                <button onClick={() => setSelectedUser(null)} className="rounded border border-[#CFC5B9] px-2 py-0.5">
+                  Close
+                </button>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                <div><strong>ID:</strong> <span className="font-mono">{selectedUser.id}</span></div>
+                <div><strong>Role / Plan:</strong> {selectedUser.role} / {selectedUser.planTier}</div>
+                <div><strong>Verified / MFA:</strong> {String(selectedUser.emailVerified)} / {String(selectedUser.mfaVerified)}</div>
+                <div><strong>Activity:</strong> {selectedUser.otpCount} OTPs • {selectedUser.bugCount} Bugs • {selectedUser.reviewCount} Reviews</div>
+                <div><strong>Created:</strong> {new Date(selectedUser.createdAt).toLocaleString()}</div>
+                <div><strong>Last Active:</strong> {new Date(selectedUser.lastActiveAt).toLocaleString()}</div>
+                <div><strong>Vault Header:</strong> {selectedUser.vaultKeyVersion ? `${selectedUser.vaultKdfAlgorithm} v${selectedUser.vaultKeyVersion}` : 'None'}</div>
+                <div><strong>Sessions Logged:</strong> {selectedUser.sessions.length}</div>
+              </div>
+              {selectedUser.sessions.length > 0 && (
+                <div className="pt-1 space-y-1">
+                  <div className="font-semibold text-[#453722]">Device Sessions:</div>
+                  {selectedUser.sessions.map((s) => (
+                    <div key={s.id} className="font-mono text-[11px] text-[#4C463D]">
+                      {s.deviceName} ({s.deviceId}) · IP {s.lastIp} · {s.revokedAt ? 'Revoked' : 'Active'} · Exp {new Date(s.expiresAt).toLocaleDateString()}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </section>
       )}
 

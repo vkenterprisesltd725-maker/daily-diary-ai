@@ -4,6 +4,7 @@ import nodemailer from 'nodemailer';
 import { OAuth2Client } from 'google-auth-library';
 import type {
   AdminAuditRecord,
+  AdminUserDetailsRecord,
   AppStore,
   BootstrapFlags,
   BugReportRecord,
@@ -77,7 +78,7 @@ export class PrismaAppStore implements AppStore {
 
   async updateUser(
     id: string,
-    patch: Partial<Pick<UserRecord, 'status' | 'planTier' | 'displayName' | 'role' | 'mfaVerified' | 'lastActiveAt'>>
+    patch: Partial<Pick<UserRecord, 'status' | 'planTier' | 'displayName' | 'role' | 'emailVerified' | 'mfaVerified' | 'lastActiveAt'>>
   ): Promise<UserRecord> {
     return this.prisma.user.update({ where: { id }, data: patch });
   }
@@ -89,6 +90,35 @@ export class PrismaAppStore implements AppStore {
       orderBy: { createdAt: 'desc' },
       take: 100
     });
+  }
+
+  async getUserDetails(userId: string): Promise<AdminUserDetailsRecord | null> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) return null;
+    const now = new Date();
+    const [sessions, vaultHeader, bugCount, reviewCount, otpCount] = await Promise.all([
+      this.prisma.userSession.findMany({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        take: 25
+      }),
+      this.prisma.vaultHeader.findUnique({ where: { userId } }),
+      this.prisma.bugReport.count({ where: { userId } }),
+      this.prisma.userReview.count({ where: { userId } }),
+      this.prisma.otpLog.count({ where: { email: user.email } })
+    ]);
+    const activeDevices = sessions.filter((s) => !s.revokedAt && s.expiresAt > now).length;
+    return {
+      ...user,
+      activeDevices,
+      hasGoogle: Boolean(user.googleSub),
+      sessions,
+      bugCount,
+      reviewCount,
+      otpCount,
+      vaultKeyVersion: vaultHeader?.keyVersion ?? null,
+      vaultKdfAlgorithm: vaultHeader?.kdfAlgorithm ?? null
+    };
   }
 
   async countActiveSessionsByUser(userId: string): Promise<number> {

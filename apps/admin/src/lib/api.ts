@@ -23,11 +23,34 @@ export interface AdminUser {
   id: string;
   email: string;
   displayName: string;
-  role: string;
+  role: 'USER' | 'ANALYST' | 'SUPPORT' | 'SUPER_ADMIN';
   planTier: 'FREE' | 'PRO';
   status: 'ACTIVE' | 'SUSPENDED';
+  emailVerified: boolean;
+  mfaVerified: boolean;
+  hasGoogle: boolean;
   activeDevices: number;
+  createdAt: string;
   lastActiveAt: string;
+}
+
+export interface UserSessionDetail {
+  id: string;
+  deviceId: string;
+  deviceName: string;
+  lastIp: string;
+  revokedAt: string | null;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface AdminUserDetails extends AdminUser {
+  sessions: UserSessionDetail[];
+  bugCount: number;
+  reviewCount: number;
+  otpCount: number;
+  vaultKeyVersion: number | null;
+  vaultKdfAlgorithm: string | null;
 }
 
 export interface OtpLogItem {
@@ -106,8 +129,16 @@ export const AdminApi = {
   getAuthAnalytics: (token: string) => req<AuthAnalytics>('/api/v1/admin/auth-analytics', token),
   getOverview: (token: string) => req<OverviewResponse>('/api/v1/admin/overview', token),
   getUsers: (token: string, q = '') => req<AdminUser[]>(`/api/v1/admin/users?q=${encodeURIComponent(q)}`, token),
-  patchUser: (token: string, id: string, body: Partial<Pick<AdminUser, 'status' | 'planTier'>>) =>
-    req<AdminUser>(`/api/v1/admin/users/${id}`, token, { method: 'PATCH', body: JSON.stringify(body) }),
+  getUserDetails: (token: string, id: string) => req<AdminUserDetails>(`/api/v1/admin/users/${id}`, token),
+  createOrPromoteUser: (
+    token: string,
+    body: { email: string; displayName?: string; role: 'USER' | 'ANALYST' | 'SUPPORT' | 'SUPER_ADMIN'; planTier: 'FREE' | 'PRO' }
+  ) => req<AdminUser>('/api/v1/admin/users', token, { method: 'POST', body: JSON.stringify(body) }),
+  patchUser: (
+    token: string,
+    id: string,
+    body: Partial<Pick<AdminUser, 'status' | 'planTier' | 'role' | 'displayName' | 'emailVerified'>>
+  ) => req<AdminUser>(`/api/v1/admin/users/${id}`, token, { method: 'PATCH', body: JSON.stringify(body) }),
   revokeSessions: (token: string, id: string) =>
     req<{ revokedCount: number }>(`/api/v1/admin/users/${id}/revoke-sessions`, token, { method: 'POST', body: '{}' }),
   getOtpLogs: (token: string, status = '') =>

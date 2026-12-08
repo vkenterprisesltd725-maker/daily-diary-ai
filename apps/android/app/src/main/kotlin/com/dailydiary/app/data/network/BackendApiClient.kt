@@ -89,12 +89,24 @@ class BackendApiClient(
 
             client.newCall(builder.build()).execute().use { res ->
                 val raw = res.body?.string().orEmpty().ifBlank { "{}" }
-                val json = JSONObject(raw)
+                val json = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
                 if (!res.isSuccessful) {
-                    throw IllegalStateException(json.optString("message", "HTTP ${res.code}"))
+                    throw IllegalStateException(sanitizeUserError(res.code, json.optString("error"), json.optString("message")))
                 }
                 json
             }
+        }
+    }
+
+    private fun sanitizeUserError(code: Int, errCode: String, serverMsg: String): String {
+        return when {
+            code >= 500 -> "Service is temporarily busy. Please try again in a moment."
+            errCode == "RATE_LIMITED" || errCode == "OTP_LOCKED" -> serverMsg.ifBlank { "Too many attempts. Please wait a bit." }
+            errCode == "OTP_INVALID" || errCode == "OTP_EXPIRED" -> "Invalid or expired verification code."
+            errCode == "INVALID_GOOGLE_TOKEN" || errCode == "EMAIL_NOT_VERIFIED" -> "Could not verify your Google account."
+            code == 401 -> "Please sign in again."
+            code == 403 -> "Account access unavailable."
+            else -> "Unable to complete request right now."
         }
     }
 }

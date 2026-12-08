@@ -48,6 +48,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   await app.register(helmet);
   await app.register(cors, { origin: true, credentials: true });
 
+  app.setErrorHandler((err, req, reply) => {
+    req.log.error({ err }, 'Unhandled API error');
+    if (reply.sent) return;
+    const status = (err as { statusCode?: number }).statusCode ?? 500;
+    const clientMsg = status >= 500 ? 'Unable to complete request. Please try again.' : 'Invalid request.';
+    return reply.code(status).send({ error: status >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR', message: clientMsg });
+  });
+
   async function requireAuth(req: FastifyRequest, reply: FastifyReply) {
     const authHeader = req.headers.authorization;
     if (!authHeader?.startsWith('Bearer ')) {
@@ -68,11 +76,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   async function requireAdmin(req: FastifyRequest, reply: FastifyReply) {
     await requireAuth(req, reply);
     if (reply.sent || !req.authUser) return;
-    if (req.authUser.role === 'USER') {
-      return reply.code(403).send({ error: 'FORBIDDEN', message: 'Admin role required' });
-    }
-    if (!req.authUser.mfa) {
-      return reply.code(403).send({ error: 'MFA_REQUIRED', message: 'Admin TOTP MFA verification required' });
+    if (req.authUser.role === 'USER' || !req.authUser.mfa) {
+      return reply.code(403).send({ error: 'FORBIDDEN', message: 'Access denied' });
     }
   }
 
@@ -130,8 +135,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     if (config.NODE_ENV === 'production' && !hasPrimarySmtp && !hasBackupSmtp) {
       req.log.error('OTP requested in production without valid SMTP credentials configured');
       return reply.code(503).send({
-        error: 'SMTP_NOT_CONFIGURED',
-        message: 'Gmail SMTP password is not configured on the server yet.'
+        error: 'EMAIL_SERVICE_UNAVAILABLE',
+        message: 'Verification email service is temporarily unavailable. Please try again shortly.'
       });
     }
 
@@ -510,9 +515,53 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return Promise.all(
       users.map(async (u) => ({
         ...u,
+        hasGoogle: Boolean(u.googleSub),
         activeDevices: await store.countActiveSessionsByUser(u.id)
       }))
     );
+  });
+
+  app.get('/api/v1/admin/users/:id', { preHandler: requireAdmin }, async (req, reply) => {
+    const params = z.object({ id: z.string().min(1) }).parse(req.params);
+    const details = await store.getUserDetails(params.id);
+    if (!details) return reply.code(404).send({ error: 'USER_NOT_FOUND' });
+    return details;
+  });
+
+  app.post('/api/v1/admin/users', { preHandler: requireAdmin }, async (req, reply) => {
+    if (req.authUser!.role !== 'SUPER_ADMIN') {
+      return reply.code(403).send({ error: 'FORBIDDEN', message: 'Super Admin privileges required' });
+    }
+    const body = z
+      .object({
+        email: z.string().email(),
+        displayName: z.string().min(1).max(80).optional(),
+        role: z.enum(['USER', 'ANALYST', 'SUPPORT', 'SUPER_ADMIN']).default('SUPER_ADMIN'),
+        planTier: z.enum(['FREE', 'PRO']).default('PRO')
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR', details: body.error.flatten() });
+
+    const provisioned = await store.upsertUserOnAuth({
+      email: body.data.email,
+      displayName: body.data.displayName
+    });
+    const updated = await store.updateUser(provisioned.id, {
+      role: body.data.role,
+      planTier: body.data.planTier,
+      mfaVerified: body.data.role !== 'USER',
+      displayName: body.data.displayName ?? provisioned.displayName
+    });
+
+    await store.createAdminAudit({
+      adminId: req.authUser!.sub,
+      action: 'USER_PROVISIONED',
+      targetType: 'USER',
+      targetId: updated.id,
+      diffJson: { email: updated.email, role: updated.role, planTier: updated.planTier },
+      ipAddress: maskAndHashIp(req.ip, config.OTP_HMAC_PEPPER)
+    });
+    return reply.code(201).send(updated);
   });
 
   app.patch('/api/v1/admin/users/:id', { preHandler: requireAdmin }, async (req, reply) => {
@@ -520,7 +569,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     const body = z
       .object({
         status: z.enum(['ACTIVE', 'SUSPENDED']).optional(),
-        planTier: z.enum(['FREE', 'PRO']).optional()
+        planTier: z.enum(['FREE', 'PRO']).optional(),
+        role: z.enum(['USER', 'ANALYST', 'SUPPORT', 'SUPER_ADMIN']).optional(),
+        displayName: z.string().min(1).max(80).optional(),
+        emailVerified: z.boolean().optional()
       })
       .safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR' });
@@ -528,14 +580,26 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     const existing = await store.findUserById(params.id);
     if (!existing) return reply.code(404).send({ error: 'USER_NOT_FOUND' });
 
-    const updated = await store.updateUser(params.id, body.data);
+    if (body.data.role !== undefined && req.authUser!.role !== 'SUPER_ADMIN') {
+      return reply.code(403).send({ error: 'FORBIDDEN', message: 'Super Admin privileges required to change roles' });
+    }
+    if (body.data.role !== undefined && params.id === req.authUser!.sub && body.data.role !== 'SUPER_ADMIN') {
+      return reply.code(400).send({ error: 'CANNOT_DEMOTE_SELF', message: 'You cannot demote your own Super Admin session' });
+    }
+
+    const patch: Record<string, unknown> = { ...body.data };
+    if (body.data.role !== undefined) {
+      patch.mfaVerified = body.data.role !== 'USER';
+    }
+
+    const updated = await store.updateUser(params.id, patch);
     if (body.data.status === 'SUSPENDED') {
       await store.revokeAllUserSessions(params.id);
     }
 
     await store.createAdminAudit({
       adminId: req.authUser!.sub,
-      action: 'USER_UPDATED',
+      action: body.data.role ? 'USER_ROLE_UPDATED' : 'USER_UPDATED',
       targetType: 'USER',
       targetId: params.id,
       diffJson: body.data,
