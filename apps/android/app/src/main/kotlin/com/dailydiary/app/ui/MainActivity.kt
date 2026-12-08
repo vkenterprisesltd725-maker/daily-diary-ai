@@ -181,6 +181,7 @@ class MainActivity : FragmentActivity() {
                                 MainTab.PROFILE -> when (vm.profileSubView) {
                                     ProfileSubView.HOME -> "Profile"
                                     ProfileSubView.EDIT_PROFILE -> "Edit Profile"
+                                    ProfileSubView.SECRET_VAULT -> "Confidential Vault"
                                     ProfileSubView.APP_SETTINGS -> "App Settings"
                                     ProfileSubView.PRIVACY_POLICY -> "Privacy Policy"
                                     ProfileSubView.BUG_REPORT -> "Report a Bug"
@@ -208,8 +209,14 @@ class MainActivity : FragmentActivity() {
                                                     contentDesc = "Lock Journal",
                                                     darkTheme = vm.darkTheme,
                                                     onClick = {
-                                                        vm.soundPlayer.playVaultLock()
-                                                        vm.gate = AppGate.LOCKED
+                                                        if (vm.lockType == AppLockType.NONE) {
+                                                            vm.soundPlayer.playPaperClick()
+                                                            vm.statusMessage = "Passcode removed — enable PIN or Password in App Settings"
+                                                        } else {
+                                                            vm.soundPlayer.playVaultLock()
+                                                            vm.lockSecretVault()
+                                                            vm.gate = AppGate.LOCKED
+                                                        }
                                                     }
                                                 )
                                             }

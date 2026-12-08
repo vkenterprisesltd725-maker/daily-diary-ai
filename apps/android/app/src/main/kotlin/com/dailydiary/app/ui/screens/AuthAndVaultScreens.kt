@@ -72,6 +72,7 @@ import com.dailydiary.app.R
 import com.dailydiary.app.theme.CozyPalette
 import com.dailydiary.app.theme.LiquidGlassCard
 import com.dailydiary.app.ui.AppGate
+import com.dailydiary.app.ui.AppLockType
 import com.dailydiary.app.ui.JournalViewModel
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -290,7 +291,9 @@ fun AuthScreen(vm: JournalViewModel) {
 @Composable
 fun VaultSetupScreen(vm: JournalViewModel) {
     var passphrase by remember { mutableStateOf("") }
+    var selectedType by remember { mutableStateOf(AppLockType.PIN) }
     var pinCode by remember { mutableStateOf("") }
+    var passwordCode by remember { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusReq = remember { FocusRequester() }
 
@@ -321,37 +324,79 @@ fun VaultSetupScreen(vm: JournalViewModel) {
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "Derives an AES-256 key locally from your passphrase + Gmail. Your OCI server never sees plaintext entries.",
+                "Choose your preferred app lock type (PIN, Password, or No Passcode). You can change or remove it anytime in App Settings.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = selectedType == AppLockType.PIN,
+                    onClick = { vm.soundPlayer.playPaperClick(); selectedType = AppLockType.PIN },
+                    label = { Text("PIN", fontSize = 12.sp) }
+                )
+                FilterChip(
+                    selected = selectedType == AppLockType.PASSWORD,
+                    onClick = { vm.soundPlayer.playPaperClick(); selectedType = AppLockType.PASSWORD },
+                    label = { Text("Password", fontSize = 12.sp) }
+                )
+                FilterChip(
+                    selected = selectedType == AppLockType.NONE,
+                    onClick = { vm.soundPlayer.playPaperClick(); selectedType = AppLockType.NONE },
+                    label = { Text("No Lock", fontSize = 12.sp) }
+                )
+            }
+            Spacer(Modifier.height(12.dp))
             OutlinedTextField(
                 value = passphrase,
                 onValueChange = { passphrase = it },
-                label = { Text("Vault Master Passphrase") },
+                label = { Text("Vault Master Passphrase (Optional)") },
                 visualTransformation = PasswordVisualTransformation(),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().focusRequester(focusReq)
             )
             Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = pinCode,
-                onValueChange = { if (it.length <= 4) pinCode = it.filter { ch -> ch.isDigit() } },
-                label = { Text("Quick 4-Digit Unlock PIN (e.g. 2580)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                visualTransformation = PasswordVisualTransformation(),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+            when (selectedType) {
+                AppLockType.PIN -> {
+                    OutlinedTextField(
+                        value = pinCode,
+                        onValueChange = { if (it.length <= 4) pinCode = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("4-Digit Unlock PIN (default: 2580)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                AppLockType.PASSWORD -> {
+                    OutlinedTextField(
+                        value = passwordCode,
+                        onValueChange = { passwordCode = it },
+                        label = { Text("Custom App Password (min 4 chars)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                AppLockType.NONE -> {
+                    Text(
+                        "App opens directly without asking for a PIN or password.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = {
                     vm.setupVaultWithPassphrase(
                         passphrase = passphrase.ifBlank { "cozy-vault-key" },
-                        customPin = pinCode.ifBlank { "2580" }
+                        customPin = pinCode.ifBlank { "2580" },
+                        initialLockType = selectedType,
+                        customPassword = passwordCode
                     )
                 },
+                enabled = selectedType != AppLockType.PASSWORD || passwordCode.length >= 4,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) { Text("Create Encrypted Vault & Enter") }
@@ -361,10 +406,26 @@ fun VaultSetupScreen(vm: JournalViewModel) {
 
 @Composable
 fun LockScreen(vm: JournalViewModel, onBiometricRequest: () -> Unit) {
+    if (vm.lockType == AppLockType.NONE) {
+        LaunchedEffect(Unit) { vm.gate = AppGate.MAIN }
+        return
+    }
+
     var pin by remember { mutableStateOf("") }
+    var passwordInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf<String?>(null) }
     val shakeOffset = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+
+    fun triggerWrongShake(msg: String) {
+        vm.soundPlayer.playVaultLock()
+        pinError = msg
+        scope.launch {
+            listOf(-22f, 22f, -14f, 14f, -6f, 0f).forEach { target ->
+                shakeOffset.animateTo(target, tween(45))
+            }
+        }
+    }
 
     fun pushDigit(digit: String) {
         if (pin.length >= 4) return
@@ -373,18 +434,12 @@ fun LockScreen(vm: JournalViewModel, onBiometricRequest: () -> Unit) {
         val updated = pin + digit
         pin = updated
         if (updated.length == 4) {
-            if (updated == vm.vaultPin) {
+            if (vm.verifyPasscode(updated)) {
                 vm.soundPlayer.playVaultUnlock()
                 vm.gate = AppGate.MAIN
             } else {
-                vm.soundPlayer.playVaultLock()
-                pinError = "Wrong PIN (default: ${vm.vaultPin})"
                 pin = ""
-                scope.launch {
-                    listOf(-22f, 22f, -14f, 14f, -6f, 0f).forEach { target ->
-                        shakeOffset.animateTo(target, tween(45))
-                    }
-                }
+                triggerWrongShake("Incorrect PIN. Try again.")
             }
         }
     }
@@ -418,99 +473,148 @@ fun LockScreen(vm: JournalViewModel, onBiometricRequest: () -> Unit) {
         Text("Journal Locked", fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold, fontSize = 26.sp)
         Spacer(Modifier.height(4.dp))
         Text(
-            "SQLCipher AES-256 • Biometric & PIN Protected",
+            if (vm.lockType == AppLockType.PASSWORD) "SQLCipher AES-256 • Password Protected"
+            else "SQLCipher AES-256 • Biometric & PIN Protected",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
         Spacer(Modifier.height(22.dp))
 
-        // 4 PIN Dots with spring pop + wrong-PIN horizontal shake
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.graphicsLayer { translationX = shakeOffset.value }
-        ) {
-            repeat(4) { idx ->
-                val filled = idx < pin.length
-                val dotScale by animateFloatAsState(
-                    targetValue = if (filled) 1.18f else 1f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-                    label = "pinDotScale$idx"
-                )
-                Surface(
-                    modifier = Modifier.size(16.dp).scale(dotScale),
-                    shape = CircleShape,
-                    color = if (filled) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    border = BorderStroke(
-                        1.5.dp,
-                        if (filled) MaterialTheme.colorScheme.primary else CozyPalette.OutlineSoft
+        if (vm.lockType == AppLockType.PASSWORD) {
+            LiquidGlassCard(
+                darkTheme = vm.darkTheme,
+                modifier = Modifier.fillMaxWidth().graphicsLayer { translationX = shakeOffset.value }
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = passwordInput,
+                        onValueChange = { passwordInput = it; pinError = null },
+                        label = { Text("Enter App Password") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
                     )
-                ) {}
-            }
-        }
-
-        pinError?.let {
-            Spacer(Modifier.height(10.dp))
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-        }
-
-        Spacer(Modifier.height(28.dp))
-
-        // Full 3x4 Keypad matching vault_lock.png
-        val rows = listOf(
-            listOf("1", "2", "3"),
-            listOf("4", "5", "6"),
-            listOf("7", "8", "9")
-        )
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            rows.forEach { rowDigits ->
-                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                    rowDigits.forEach { d ->
-                        KeypadCircleButton(darkTheme = vm.darkTheme, onClick = { pushDigit(d) }) {
-                            Text(
-                                text = d,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onBackground
+                    pinError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = {
+                                if (vm.verifyPasscode(passwordInput)) {
+                                    vm.soundPlayer.playVaultUnlock()
+                                    vm.gate = AppGate.MAIN
+                                } else {
+                                    passwordInput = ""
+                                    triggerWrongShake("Incorrect password. Try again.")
+                                }
+                            },
+                            enabled = passwordInput.isNotEmpty(),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) { Text("Unlock Journal") }
+                        OutlinedButton(
+                            onClick = onBiometricRequest,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_biometric),
+                                contentDescription = "Unlock with Biometric",
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
                 }
             }
-
-            // Bottom Row: Biometric | 0 | Backspace
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                KeypadCircleButton(darkTheme = vm.darkTheme, onClick = onBiometricRequest) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_biometric),
-                        contentDescription = "Unlock with Biometric",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(26.dp)
+        } else {
+            // 4 PIN Dots with spring pop + wrong-PIN horizontal shake
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.graphicsLayer { translationX = shakeOffset.value }
+            ) {
+                repeat(4) { idx ->
+                    val filled = idx < pin.length
+                    val dotScale by animateFloatAsState(
+                        targetValue = if (filled) 1.18f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                        label = "pinDotScale$idx"
                     )
+                    Surface(
+                        modifier = Modifier.size(16.dp).scale(dotScale),
+                        shape = CircleShape,
+                        color = if (filled) MaterialTheme.colorScheme.primary else Color.Transparent,
+                        border = BorderStroke(
+                            1.5.dp,
+                            if (filled) MaterialTheme.colorScheme.primary else CozyPalette.OutlineSoft
+                        )
+                    ) {}
                 }
+            }
 
-                KeypadCircleButton(darkTheme = vm.darkTheme, onClick = { pushDigit("0") }) {
-                    Text(
-                        text = "0",
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                }
+            pinError?.let {
+                Spacer(Modifier.height(10.dp))
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            }
 
-                KeypadCircleButton(
-                    darkTheme = vm.darkTheme,
-                    onClick = {
-                        vm.soundPlayer.playPaperClick()
-                        if (pin.isNotEmpty()) pin = pin.dropLast(1)
+            Spacer(Modifier.height(28.dp))
+
+            val rows = listOf(
+                listOf("1", "2", "3"),
+                listOf("4", "5", "6"),
+                listOf("7", "8", "9")
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                rows.forEach { rowDigits ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        rowDigits.forEach { d ->
+                            KeypadCircleButton(darkTheme = vm.darkTheme, onClick = { pushDigit(d) }) {
+                                Text(
+                                    text = d,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
+                        }
                     }
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_backspace),
-                        contentDescription = "Backspace",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
+                }
+
+                // Bottom Row: Biometric | 0 | Backspace
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    KeypadCircleButton(darkTheme = vm.darkTheme, onClick = onBiometricRequest) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_biometric),
+                            contentDescription = "Unlock with Biometric",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+
+                    KeypadCircleButton(darkTheme = vm.darkTheme, onClick = { pushDigit("0") }) {
+                        Text(
+                            text = "0",
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+
+                    KeypadCircleButton(
+                        darkTheme = vm.darkTheme,
+                        onClick = {
+                            vm.soundPlayer.playPaperClick()
+                            if (pin.isNotEmpty()) pin = pin.dropLast(1)
+                        }
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_backspace),
+                            contentDescription = "Backspace",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
         }

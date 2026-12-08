@@ -61,10 +61,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -76,8 +79,10 @@ import com.dailydiary.app.data.drive.rememberGoogleDriveAuthTrigger
 import com.dailydiary.app.theme.CozyPalette
 import com.dailydiary.app.theme.JournalThemePreset
 import com.dailydiary.app.theme.LiquidGlassCard
+import com.dailydiary.app.ui.AppLockType
 import com.dailydiary.app.ui.JournalViewModel
 import com.dailydiary.app.ui.ProfileSubView
+import com.dailydiary.app.ui.SecretVaultImageUi
 
 @Composable
 fun ProfileAndSettingsHubScreen(vm: JournalViewModel) {
@@ -101,6 +106,7 @@ fun ProfileAndSettingsHubScreen(vm: JournalViewModel) {
                 when (sub) {
                     ProfileSubView.HOME -> ProfileHomeView(vm)
                     ProfileSubView.EDIT_PROFILE -> EditProfileView(vm)
+                    ProfileSubView.SECRET_VAULT -> SecretVaultView(vm)
                     ProfileSubView.APP_SETTINGS -> AppSettingsView(vm)
                     ProfileSubView.PRIVACY_POLICY -> PrivacyAndGemmaTermsView(vm)
                     ProfileSubView.BUG_REPORT -> BugReportView(vm)
@@ -242,11 +248,30 @@ private fun ProfileHomeView(vm: JournalViewModel) {
         }
     }
 
+    LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(painter = painterResource(R.drawable.ic_lock), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Text("Confidential Vault (Local Encrypted)", style = MaterialTheme.typography.titleMedium)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Store private passwords, IDs, confidential info & secret photos strictly encrypted on this device only (never synced to any server).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = { vm.soundPlayer.playPaperClick(); vm.profileSubView = ProfileSubView.SECRET_VAULT },
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Open Confidential Vault") }
+    }
+
     LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth(), contentPadding = 8.dp) {
         SettingsMenuRow(
             iconRes = R.drawable.ic_settings,
             title = "App Settings",
-            subtitle = "Theme, Offline Gemma AI, Sounds, Privacy & Bugs",
+            subtitle = "Theme, Passcode/PIN/Password, Offline AI & Updates",
             onClick = { vm.soundPlayer.playPaperClick(); vm.profileSubView = ProfileSubView.APP_SETTINGS }
         )
     }
@@ -497,6 +522,162 @@ private fun AppSettingsView(vm: JournalViewModel) {
         }
     }
 
+    // Card 2B: App Passcode (Change / Switch PIN vs Password / Remove) & Local Confidential Vault
+    var showChangeLockDialog by remember { mutableStateOf(false) }
+    var showRemoveLockDialog by remember { mutableStateOf(false) }
+
+    LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(painter = painterResource(R.drawable.ic_key), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("App Passcode & Lock Type", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    when (vm.lockType) {
+                        AppLockType.PIN -> "Current Lock: 4-Digit PIN"
+                        AppLockType.PASSWORD -> "Current Lock: Custom Password"
+                        AppLockType.NONE -> "Current Lock: None (Passcode Removed)"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { vm.soundPlayer.playPaperClick(); showChangeLockDialog = true },
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(if (vm.lockType == AppLockType.NONE) "Set PIN / Password" else "Change / Switch Type", fontSize = 12.sp)
+            }
+            if (vm.lockType != AppLockType.NONE) {
+                OutlinedButton(
+                    onClick = { vm.soundPlayer.playPaperClick(); showRemoveLockDialog = true },
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text("Remove", fontSize = 12.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        SettingsMenuRow(
+            iconRes = R.drawable.ic_lock,
+            title = "Confidential Vault (Local Encrypted)",
+            subtitle = "Private notes & hidden photos saved strictly on device",
+            onClick = { vm.soundPlayer.playPaperClick(); vm.profileSubView = ProfileSubView.SECRET_VAULT }
+        )
+    }
+
+    if (showChangeLockDialog) {
+        var currentInput by remember { mutableStateOf("") }
+        var targetType by remember {
+            mutableStateOf(if (vm.lockType == AppLockType.PASSWORD) AppLockType.PASSWORD else AppLockType.PIN)
+        }
+        var newSecret by remember { mutableStateOf("") }
+        var dlgError by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { showChangeLockDialog = false },
+            title = { Text("Change Passcode & Type") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = targetType == AppLockType.PIN,
+                            onClick = { targetType = AppLockType.PIN; newSecret = ""; dlgError = null },
+                            label = { Text("4-Digit PIN") }
+                        )
+                        FilterChip(
+                            selected = targetType == AppLockType.PASSWORD,
+                            onClick = { targetType = AppLockType.PASSWORD; newSecret = ""; dlgError = null },
+                            label = { Text("Password") }
+                        )
+                    }
+                    if (vm.lockType != AppLockType.NONE) {
+                        OutlinedTextField(
+                            value = currentInput,
+                            onValueChange = { currentInput = it; dlgError = null },
+                            label = { Text(if (vm.lockType == AppLockType.PIN) "Current 4-Digit PIN" else "Current Password") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = if (vm.lockType == AppLockType.PIN) KeyboardType.NumberPassword else KeyboardType.Password
+                            ),
+                            singleLine = true
+                        )
+                    }
+                    OutlinedTextField(
+                        value = newSecret,
+                        onValueChange = {
+                            newSecret = if (targetType == AppLockType.PIN) it.filter { ch -> ch.isDigit() }.take(4) else it
+                            dlgError = null
+                        },
+                        label = {
+                            Text(if (targetType == AppLockType.PIN) "New 4-Digit PIN" else "New Password (min 4 chars)")
+                        },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (targetType == AppLockType.PIN) KeyboardType.NumberPassword else KeyboardType.Password
+                        ),
+                        singleLine = true
+                    )
+                    dlgError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val ok = vm.changeAppLock(currentInput, targetType, newSecret)
+                    if (ok) showChangeLockDialog = false else dlgError = vm.statusMessage
+                }) { Text("Save Passcode") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showChangeLockDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showRemoveLockDialog) {
+        var currentInput by remember { mutableStateOf("") }
+        var dlgError by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { showRemoveLockDialog = false },
+            title = { Text("Remove App Passcode?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Removing passcode lets the app open directly without PIN or Password lock.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        value = currentInput,
+                        onValueChange = { currentInput = it; dlgError = null },
+                        label = { Text(if (vm.lockType == AppLockType.PIN) "Verify Current PIN" else "Verify Current Password") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (vm.lockType == AppLockType.PIN) KeyboardType.NumberPassword else KeyboardType.Password
+                        ),
+                        singleLine = true
+                    )
+                    dlgError?.let {
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val ok = vm.removeAppLock(currentInput)
+                    if (ok) showRemoveLockDialog = false else dlgError = vm.statusMessage
+                }) { Text("Remove Lock") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveLockDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     // Card 3: Smart Auto-Update & Manual Download
     LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -659,4 +840,299 @@ private fun DeviceMigrationQrDialog(vm: JournalViewModel) {
             TextButton(onClick = { vm.showMigrationQrDialog = false }) { Text("Done") }
         }
     )
+}
+
+@Composable
+private fun SecretVaultView(vm: JournalViewModel) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+
+    if (!vm.secretVaultUnlocked) {
+        var passAttempt by remember { mutableStateOf("") }
+        var unlockErr by remember { mutableStateOf<String?>(null) }
+
+        LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(painter = painterResource(R.drawable.ic_lock), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                Column {
+                    Text("Confidential Secret Vault", style = MaterialTheme.typography.titleLarge)
+                    Text("100% Local AES-256 Encrypted • Never uploaded to server", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (vm.lockType != AppLockType.NONE) {
+                OutlinedTextField(
+                    value = passAttempt,
+                    onValueChange = {
+                        passAttempt = if (vm.lockType == AppLockType.PIN) it.filter { ch -> ch.isDigit() }.take(4) else it
+                        unlockErr = null
+                    },
+                    label = {
+                        Text(if (vm.lockType == AppLockType.PIN) "Enter App 4-Digit PIN to Unlock" else "Enter App Password to Unlock")
+                    },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (vm.lockType == AppLockType.PIN) KeyboardType.NumberPassword else KeyboardType.Password
+                    ),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                unlockErr?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        if (!vm.unlockSecretVault(passAttempt)) {
+                            unlockErr = vm.statusMessage
+                            passAttempt = ""
+                        }
+                    },
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Unlock Local Confidential Vault") }
+            } else {
+                Text(
+                    "No app passcode is currently configured. Unlock directly below (or set a PIN/Password in App Settings for extra security).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { vm.unlockSecretVault(null) },
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Unlock Confidential Vault") }
+            }
+        }
+        return
+    }
+
+    var noteTitle by remember { mutableStateOf("") }
+    var noteCategory by remember { mutableStateOf("Password") }
+    var noteSecret by remember { mutableStateOf("") }
+    var imageCaption by remember { mutableStateOf("") }
+    var pendingCamUri by remember { mutableStateOf<Uri?>(null) }
+    var previewImage by remember { mutableStateOf<SecretVaultImageUi?>(null) }
+
+    val secretImgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            vm.addSecretImageFromUri(uri, imageCaption)
+            imageCaption = ""
+        }
+    }
+    val secretCamLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = pendingCamUri
+        if (ok && u != null) {
+            vm.addSecretImageFromUri(u, imageCaption)
+            imageCaption = ""
+        }
+    }
+    val camPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val file = File(dir, "vault_cam_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            pendingCamUri = uri
+            secretCamLauncher.launch(uri)
+        } else {
+            vm.statusMessage = "Camera permission needed for Confidential Vault photo"
+        }
+    }
+
+    LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Vault Unlocked (Local Only)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Text("${vm.secretNotes.size} confidential item(s) • ${vm.secretImages.size} hidden photo(s)", style = MaterialTheme.typography.bodySmall)
+            }
+            OutlinedButton(
+                onClick = { vm.soundPlayer.playVaultLock(); vm.lockSecretVault() },
+                shape = RoundedCornerShape(50)
+            ) { Text("Lock Vault", fontSize = 11.sp) }
+        }
+    }
+
+    // Add Confidential Text / Password / ID Card Info
+    LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+        Text("Store Confidential Info", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Password", "ID / Bank", "Private Note", "Recovery Key").forEach { cat ->
+                FilterChip(
+                    selected = noteCategory == cat,
+                    onClick = { vm.soundPlayer.playPaperClick(); noteCategory = cat },
+                    label = { Text(cat, fontSize = 11.sp) }
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = noteTitle,
+            onValueChange = { noteTitle = it },
+            label = { Text("Label / Title (e.g. Bank PIN, Passport)") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = noteSecret,
+            onValueChange = { noteSecret = it },
+            label = { Text("Confidential Information") },
+            minLines = 2,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = {
+                vm.addSecretNote(noteTitle, noteCategory, noteSecret)
+                noteTitle = ""
+                noteSecret = ""
+            },
+            enabled = noteSecret.isNotBlank() || noteTitle.isNotBlank(),
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Encrypt & Save Locally") }
+    }
+
+    // Stored Confidential Notes
+    vm.secretNotes.forEach { note ->
+        var revealed by remember(note.id) { mutableStateOf(false) }
+        LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("${note.title} (${note.category})", fontWeight = FontWeight.SemiBold)
+                    Text(note.createdAtLabel, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = { revealed = !revealed }) { Text(if (revealed) "Hide" else "Reveal", fontSize = 11.sp) }
+                    TextButton(onClick = {
+                        clipboard.setText(AnnotatedString(note.secretText))
+                        vm.statusMessage = "Copied ${note.title} to clipboard"
+                    }) { Text("Copy", fontSize = 11.sp) }
+                    TextButton(onClick = { vm.deleteSecretNote(note.id) }) {
+                        Text("Delete", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (revealed) note.secretText else "••••••••••••••••",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+    }
+
+    // Store Confidential Images (AES-256 Encrypted Locally)
+    LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+        Text("Confidential Photos & Documents", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = imageCaption,
+            onValueChange = { imageCaption = it },
+            label = { Text("Image Label (optional, e.g. Aadhar / Passport)") },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    vm.soundPlayer.playPaperClick()
+                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+                        val file = File(dir, "vault_cam_${System.currentTimeMillis()}.jpg")
+                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                        pendingCamUri = uri
+                        secretCamLauncher.launch(uri)
+                    } else {
+                        camPermLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                },
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.weight(1f)
+            ) { Text("Camera Vault", fontSize = 12.sp) }
+            OutlinedButton(
+                onClick = { vm.soundPlayer.playPaperClick(); secretImgPicker.launch("image/*") },
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.weight(1f)
+            ) { Text("Gallery Vault", fontSize = 12.sp) }
+        }
+
+        if (vm.secretImages.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                vm.secretImages.forEach { img ->
+                    val bmp = remember(img.id, img.imageBase64) {
+                        runCatching {
+                            val bytes = Base64.decode(img.imageBase64, Base64.NO_WRAP)
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }.getOrNull()
+                    }
+                    Surface(
+                        modifier = Modifier.size(width = 128.dp, height = 148.dp).clickable { previewImage = img },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.6f))
+                    ) {
+                        Column {
+                            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                                if (bmp != null) {
+                                    Image(bitmap = bmp, contentDescription = img.caption, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(img.caption, fontSize = 10.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                                Text(
+                                    "✕",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.clickable { vm.deleteSecretImage(img.id) }.padding(start = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    previewImage?.let { img ->
+        val fullBmp = remember(img.id) {
+            runCatching {
+                val bytes = Base64.decode(img.imageBase64, Base64.NO_WRAP)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }.getOrNull()
+        }
+        AlertDialog(
+            onDismissRequest = { previewImage = null },
+            title = { Text(img.caption) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (fullBmp != null) {
+                        Image(bitmap = fullBmp, contentDescription = img.caption, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().height(280.dp))
+                    }
+                    Text(img.createdAtLabel, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { previewImage = null }) { Text("Close") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    vm.deleteSecretImage(img.id)
+                    previewImage = null
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            }
+        )
+    }
 }

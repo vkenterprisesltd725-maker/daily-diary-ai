@@ -33,9 +33,13 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.MessageDigest
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
 
 data class DiaryPageUi(
     val id: String,
@@ -94,10 +98,27 @@ data class EventUi(
     val remindMinutesBefore: Int = 30
 )
 
+data class SecretVaultNoteUi(
+    val id: String,
+    val title: String,
+    val category: String,
+    val secretText: String,
+    val createdAtLabel: String
+)
+
+data class SecretVaultImageUi(
+    val id: String,
+    val fileName: String,
+    val caption: String,
+    val imageBase64: String,
+    val createdAtLabel: String
+)
+
 enum class AppGate { AUTH, VAULT_SETUP, LOCKED, MAIN }
+enum class AppLockType { NONE, PIN, PASSWORD }
 enum class MainTab { DIARY, TODOS, EVENTS, PROFILE }
 enum class DiarySubView { PAGES, WEEKLY_RECAP, PEOPLE }
-enum class ProfileSubView { HOME, EDIT_PROFILE, APP_SETTINGS, PRIVACY_POLICY, BUG_REPORT, REVIEWS }
+enum class ProfileSubView { HOME, EDIT_PROFILE, SECRET_VAULT, APP_SETTINGS, PRIVACY_POLICY, BUG_REPORT, REVIEWS }
 
 class JournalViewModel(
     appContext: Context
@@ -114,13 +135,20 @@ class JournalViewModel(
         ?: "android-${Build.MODEL.filter { it.isLetterOrDigit() }}"
     val deviceName: String = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
 
+    var lockType by mutableStateOf(parseLockType(prefs.getString("lock_type", "PIN")))
     var vaultPin by mutableStateOf(prefs.getString("vault_pin", "2580") ?: "2580")
+    private var vaultPasswordHash by mutableStateOf(prefs.getString("vault_password_hash", "") ?: "")
     var isSignedIn by mutableStateOf(prefs.getBoolean("signed_in", false))
+
+    var secretVaultUnlocked by mutableStateOf(false)
+    var secretNotes by mutableStateOf<List<SecretVaultNoteUi>>(emptyList())
+    var secretImages by mutableStateOf<List<SecretVaultImageUi>>(emptyList())
 
     var gate by mutableStateOf(
         when {
             !prefs.getBoolean("signed_in", false) -> AppGate.AUTH
             !prefs.getBoolean("vault_ready", false) -> AppGate.VAULT_SETUP
+            prefs.getString("lock_type", "PIN") == "NONE" -> AppGate.MAIN
             else -> AppGate.LOCKED
         }
     )
@@ -861,15 +889,33 @@ class JournalViewModel(
         syncTelemetryNow()
     }
 
-    fun setupVaultWithPassphrase(passphrase: String, customPin: String) {
+    fun setupVaultWithPassphrase(
+        passphrase: String,
+        customPin: String,
+        initialLockType: AppLockType = AppLockType.PIN,
+        customPassword: String = ""
+    ) {
         val cleanPin = customPin.filter { it.isDigit() }.take(4).padEnd(4, '0')
+        val effectiveType = when (initialLockType) {
+            AppLockType.PASSWORD -> if (customPassword.length >= 4) AppLockType.PASSWORD else AppLockType.PIN
+            else -> initialLockType
+        }
         vaultPin = cleanPin
+        lockType = effectiveType
+        if (effectiveType == AppLockType.PASSWORD) {
+            vaultPasswordHash = hashPasscode(customPassword)
+            prefs.edit().putString("vault_password_hash", vaultPasswordHash).apply()
+        }
         val dek = VaultCryptoEngine.generateDek()
         val salt = java.util.Base64.getEncoder().encodeToString(VaultCryptoEngine.generateDek().copyOf(16))
-        val kek = VaultCryptoEngine.deriveKek(passphrase.ifBlank { cleanPin }, userEmail.ifBlank { "local@user" }, salt)
+        val kekSecret = passphrase.ifBlank {
+            if (effectiveType == AppLockType.PASSWORD) customPassword else cleanPin
+        }
+        val kek = VaultCryptoEngine.deriveKek(kekSecret, userEmail.ifBlank { "local@user" }, salt)
         val wrapped = VaultCryptoEngine.wrapDek(dek, kek)
         prefs.edit()
             .putBoolean("vault_ready", true)
+            .putString("lock_type", effectiveType.name)
             .putString("vault_pin", cleanPin)
             .putString("wrapped_dek", wrapped)
             .apply()
@@ -879,7 +925,300 @@ class JournalViewModel(
             }
             soundPlayer.playVaultUnlock()
             gate = AppGate.MAIN
-            statusMessage = "Vault locked with PIN •••• & AES-256"
+            statusMessage = when (effectiveType) {
+                AppLockType.PIN -> "Vault protected with 4-Digit PIN & AES-256"
+                AppLockType.PASSWORD -> "Vault protected with Password & AES-256"
+                AppLockType.NONE -> "Vault ready (No App Passcode)"
+            }
+        }
+    }
+
+    private fun parseLockType(raw: String?): AppLockType = when (raw?.uppercase()) {
+        "NONE" -> AppLockType.NONE
+        "PASSWORD" -> AppLockType.PASSWORD
+        else -> AppLockType.PIN
+    }
+
+    private fun hashPasscode(secret: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(secret.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun verifyPasscode(candidate: String): Boolean {
+        return when (lockType) {
+            AppLockType.NONE -> true
+            AppLockType.PIN -> candidate == vaultPin
+            AppLockType.PASSWORD -> vaultPasswordHash.isNotBlank() && hashPasscode(candidate) == vaultPasswordHash
+        }
+    }
+
+    fun changeAppLock(currentInput: String, newType: AppLockType, newSecret: String): Boolean {
+        if (lockType != AppLockType.NONE && !verifyPasscode(currentInput)) {
+            statusMessage = "Current passcode does not match"
+            return false
+        }
+        when (newType) {
+            AppLockType.PIN -> {
+                val digits = newSecret.filter { it.isDigit() }
+                if (digits.length != 4) {
+                    statusMessage = "Enter a valid 4-digit PIN"
+                    return false
+                }
+                vaultPin = digits
+                vaultPasswordHash = ""
+                lockType = AppLockType.PIN
+                prefs.edit()
+                    .putString("lock_type", AppLockType.PIN.name)
+                    .putString("vault_pin", digits)
+                    .remove("vault_password_hash")
+                    .apply()
+                soundPlayer.playVaultUnlock()
+                statusMessage = "Passcode updated to 4-Digit PIN"
+                return true
+            }
+            AppLockType.PASSWORD -> {
+                if (newSecret.length < 4) {
+                    statusMessage = "Password must be at least 4 characters"
+                    return false
+                }
+                vaultPasswordHash = hashPasscode(newSecret)
+                lockType = AppLockType.PASSWORD
+                prefs.edit()
+                    .putString("lock_type", AppLockType.PASSWORD.name)
+                    .putString("vault_password_hash", vaultPasswordHash)
+                    .apply()
+                soundPlayer.playVaultUnlock()
+                statusMessage = "Passcode updated to Custom Password"
+                return true
+            }
+            AppLockType.NONE -> return removeAppLock(currentInput)
+        }
+    }
+
+    fun removeAppLock(currentInput: String): Boolean {
+        if (lockType != AppLockType.NONE && !verifyPasscode(currentInput)) {
+            statusMessage = "Current passcode does not match"
+            return false
+        }
+        lockType = AppLockType.NONE
+        vaultPasswordHash = ""
+        prefs.edit()
+            .putString("lock_type", AppLockType.NONE.name)
+            .remove("vault_password_hash")
+            .apply()
+        soundPlayer.playVaultUnlock()
+        statusMessage = "App passcode removed"
+        return true
+    }
+
+    private fun getOrCreateLocalVaultDek(): ByteArray {
+        val wrapped = prefs.getString("local_secret_vault_dek", null)
+        val ksKey = runCatching { VaultCryptoEngine.getOrCreateKeystoreKey() }.getOrNull()
+        if (!wrapped.isNullOrBlank() && ksKey != null) {
+            runCatching {
+                val raw = Base64.decode(wrapped, Base64.NO_WRAP)
+                val iv = raw.copyOfRange(0, 12)
+                val ct = raw.copyOfRange(12, raw.size)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, ksKey, GCMParameterSpec(128, iv))
+                return cipher.doFinal(ct)
+            }
+        }
+        val dek = VaultCryptoEngine.generateDek()
+        if (ksKey != null) {
+            runCatching {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, ksKey)
+                val combined = cipher.iv + cipher.doFinal(dek)
+                prefs.edit().putString("local_secret_vault_dek", Base64.encodeToString(combined, Base64.NO_WRAP)).apply()
+            }
+        }
+        return dek
+    }
+
+    private fun secretVaultDir(): File = File(appCtx.filesDir, "secret_vault").apply { mkdirs() }
+
+    fun unlockSecretVault(passcodeAttempt: String? = null): Boolean {
+        if (lockType != AppLockType.NONE) {
+            if (passcodeAttempt == null || !verifyPasscode(passcodeAttempt)) {
+                soundPlayer.playVaultLock()
+                statusMessage = "Wrong ${if (lockType == AppLockType.PIN) "PIN" else "password"} for Confidential Vault"
+                return false
+            }
+        }
+        soundPlayer.playVaultUnlock()
+        secretVaultUnlocked = true
+        viewModelScope.launch { loadDecryptedSecretVault() }
+        return true
+    }
+
+    fun lockSecretVault() {
+        secretVaultUnlocked = false
+        secretNotes = emptyList()
+        secretImages = emptyList()
+    }
+
+    private suspend fun loadDecryptedSecretVault() = withContext(Dispatchers.IO) {
+        val dek = getOrCreateLocalVaultDek()
+        val dir = secretVaultDir()
+
+        val notesFile = File(dir, "vault_notes.enc")
+        val loadedNotes = if (notesFile.exists()) {
+            runCatching {
+                val plain = VaultCryptoEngine.decryptBytes(notesFile.readBytes(), dek)
+                val arr = JSONArray(String(plain, Charsets.UTF_8))
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        add(
+                            SecretVaultNoteUi(
+                                id = o.optString("id"),
+                                title = o.optString("title"),
+                                category = o.optString("category", "Confidential"),
+                                secretText = o.optString("secretText"),
+                                createdAtLabel = o.optString("createdAtLabel", "Saved locally")
+                            )
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+        } else emptyList()
+
+        val imgIdxFile = File(dir, "vault_images_index.enc")
+        val loadedImgs = if (imgIdxFile.exists()) {
+            runCatching {
+                val plain = VaultCryptoEngine.decryptBytes(imgIdxFile.readBytes(), dek)
+                val arr = JSONArray(String(plain, Charsets.UTF_8))
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val fName = o.optString("fileName")
+                        val imgEncFile = File(dir, fName)
+                        if (!imgEncFile.exists()) continue
+                        val imgPlain = VaultCryptoEngine.decryptBytes(imgEncFile.readBytes(), dek)
+                        val b64 = Base64.encodeToString(imgPlain, Base64.NO_WRAP)
+                        add(
+                            SecretVaultImageUi(
+                                id = o.optString("id"),
+                                fileName = fName,
+                                caption = o.optString("caption", "Secret Image"),
+                                imageBase64 = b64,
+                                createdAtLabel = o.optString("createdAtLabel", "Saved locally")
+                            )
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+        } else emptyList()
+
+        withContext(Dispatchers.Main) {
+            if (secretVaultUnlocked) {
+                secretNotes = loadedNotes
+                secretImages = loadedImgs
+            }
+        }
+    }
+
+    private suspend fun persistSecretNotes(list: List<SecretVaultNoteUi>) = withContext(Dispatchers.IO) {
+        val dek = getOrCreateLocalVaultDek()
+        val arr = JSONArray()
+        list.forEach { n ->
+            arr.put(
+                JSONObject()
+                    .put("id", n.id)
+                    .put("title", n.title)
+                    .put("category", n.category)
+                    .put("secretText", n.secretText)
+                    .put("createdAtLabel", n.createdAtLabel)
+            )
+        }
+        val enc = VaultCryptoEngine.encryptBytes(arr.toString().toByteArray(Charsets.UTF_8), dek)
+        File(secretVaultDir(), "vault_notes.enc").writeBytes(enc)
+    }
+
+    private suspend fun persistSecretImagesIndex(list: List<SecretVaultImageUi>) = withContext(Dispatchers.IO) {
+        val dek = getOrCreateLocalVaultDek()
+        val arr = JSONArray()
+        list.forEach { img ->
+            arr.put(
+                JSONObject()
+                    .put("id", img.id)
+                    .put("fileName", img.fileName)
+                    .put("caption", img.caption)
+                    .put("createdAtLabel", img.createdAtLabel)
+            )
+        }
+        val enc = VaultCryptoEngine.encryptBytes(arr.toString().toByteArray(Charsets.UTF_8), dek)
+        File(secretVaultDir(), "vault_images_index.enc").writeBytes(enc)
+    }
+
+    fun addSecretNote(title: String, category: String, secretText: String) {
+        if (title.isBlank() && secretText.isBlank()) return
+        val item = SecretVaultNoteUi(
+            id = "sv_${System.currentTimeMillis()}",
+            title = title.trim().ifBlank { category },
+            category = category,
+            secretText = secretText.trim(),
+            createdAtLabel = "Local AES-256 • ${LocalDate.now()}"
+        )
+        val next = listOf(item) + secretNotes
+        secretNotes = next
+        soundPlayer.playVaultUnlock()
+        statusMessage = "Confidential info encrypted & saved locally"
+        viewModelScope.launch { persistSecretNotes(next) }
+    }
+
+    fun deleteSecretNote(id: String) {
+        val next = secretNotes.filterNot { it.id == id }
+        secretNotes = next
+        soundPlayer.playPaperClick()
+        statusMessage = "Confidential item deleted from device"
+        viewModelScope.launch { persistSecretNotes(next) }
+    }
+
+    fun addSecretImageFromUri(uri: Uri, caption: String = "Private Photo") {
+        viewModelScope.launch {
+            val jpegB64 = withContext(Dispatchers.IO) {
+                encodeCompressedJpegBase64(appCtx, uri, maxSizePx = 1280f, quality = 82)
+            }
+            if (jpegB64.isNullOrBlank()) {
+                statusMessage = "Could not import confidential image"
+                return@launch
+            }
+            val id = "svimg_${System.currentTimeMillis()}"
+            val fileName = "$id.enc"
+            withContext(Dispatchers.IO) {
+                val dek = getOrCreateLocalVaultDek()
+                val rawJpeg = Base64.decode(jpegB64, Base64.NO_WRAP)
+                val enc = VaultCryptoEngine.encryptBytes(rawJpeg, dek)
+                File(secretVaultDir(), fileName).writeBytes(enc)
+            }
+            val item = SecretVaultImageUi(
+                id = id,
+                fileName = fileName,
+                caption = caption.ifBlank { "Private Image" },
+                imageBase64 = jpegB64,
+                createdAtLabel = "Local AES-256 • ${LocalDate.now()}"
+            )
+            val next = listOf(item) + secretImages
+            secretImages = next
+            persistSecretImagesIndex(next)
+            soundPlayer.playVaultUnlock()
+            statusMessage = "Encrypted image saved in local Confidential Vault"
+        }
+    }
+
+    fun deleteSecretImage(id: String) {
+        val target = secretImages.find { it.id == id }
+        val next = secretImages.filterNot { it.id == id }
+        secretImages = next
+        soundPlayer.playPaperClick()
+        statusMessage = "Confidential image permanently deleted"
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                if (target != null) File(secretVaultDir(), target.fileName).delete()
+            }
+            persistSecretImagesIndex(next)
         }
     }
 
