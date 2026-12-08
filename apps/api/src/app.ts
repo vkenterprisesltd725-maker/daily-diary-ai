@@ -125,11 +125,13 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     }
 
     const email = body.data.email.trim().toLowerCase();
-    if (config.NODE_ENV === 'production' && !config.SMTP_HOST && !config.BACKUP_SMTP_HOST) {
-      req.log.error('OTP requested in production without SMTP_HOST or BACKUP_SMTP_HOST configured');
+    const hasPrimarySmtp = Boolean(config.SMTP_HOST && (!config.SMTP_USER || config.SMTP_PASS));
+    const hasBackupSmtp = Boolean(config.BACKUP_SMTP_HOST && (!config.BACKUP_SMTP_USER || config.BACKUP_SMTP_PASS));
+    if (config.NODE_ENV === 'production' && !hasPrimarySmtp && !hasBackupSmtp) {
+      req.log.error('OTP requested in production without valid SMTP credentials configured');
       return reply.code(503).send({
         error: 'SMTP_NOT_CONFIGURED',
-        message: 'Mail OTP SMTP provider is not configured on the server yet.'
+        message: 'Gmail SMTP password is not configured on the server yet.'
       });
     }
 
