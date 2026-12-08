@@ -57,6 +57,10 @@ model User {
   googleSub     String?       @unique
   displayName   String        @default("Journal User")
   phoneNumber   String?
+  dob           String        @default("")
+  gender        String        @default("")
+  bio           String        @default("")
+  avatarBase64  String        @default("")
   loginType     String        @default("MAIL_OTP")
   role          UserRole      @default(USER)
   planTier      PlanTier      @default(FREE)
@@ -80,6 +84,10 @@ model UserTelemetry {
   deviceId          String    @default("")
   loginType         String    @default("MAIL_OTP")
   phoneNumber       String    @default("")
+  dob               String    @default("")
+  gender            String    @default("")
+  bio               String    @default("")
+  avatarBase64      String    @default("")
   latitude          Float?
   longitude         Float?
   locationLabel     String    @default("")

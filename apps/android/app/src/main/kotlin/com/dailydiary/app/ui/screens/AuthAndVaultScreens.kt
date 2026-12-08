@@ -31,6 +31,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -85,6 +86,7 @@ fun AuthScreen(vm: JournalViewModel) {
     val otpFocus = remember { FocusRequester() }
     var otpSent by remember { mutableStateOf(false) }
     var otpCode by remember { mutableStateOf("") }
+    var signUpMode by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -111,14 +113,34 @@ fun AuthScreen(vm: JournalViewModel) {
         Spacer(Modifier.height(14.dp))
         Text("Reflections", style = MaterialTheme.typography.headlineLarge)
         Text(
-            "Zero-Knowledge Cozy Paper Journal",
+            "Sign In or Login • Works for Every Account",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(14.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FilterChip(
+                selected = !signUpMode,
+                onClick = { vm.soundPlayer.playPaperClick(); signUpMode = false },
+                label = { Text("Sign In / Login") }
+            )
+            FilterChip(
+                selected = signUpMode,
+                onClick = { vm.soundPlayer.playPaperClick(); signUpMode = true },
+                label = { Text("Create Account") }
+            )
+        }
+        Spacer(Modifier.height(14.dp))
 
         LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    if (signUpMode) "Create a new account with Google or Email OTP"
+                    else "Sign in to your existing Google or Email account",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Button(
                     onClick = {
                         vm.soundPlayer.playPaperClick()
@@ -255,7 +277,10 @@ fun AuthScreen(vm: JournalViewModel) {
                     onClick = { vm.continueLocalOfflineMode() },
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 ) {
-                    Text("Use Offline Local Vault Only", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        if (vm.hasVaultReady) "Back to Offline Vault" else "Continue Without Sign In (Offline)",
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }

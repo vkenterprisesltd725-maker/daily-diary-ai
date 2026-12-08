@@ -143,7 +143,11 @@ class JournalViewModel(
     var displayName by mutableStateOf(prefs.getString("display_name", "Journal Author") ?: "Journal Author")
     var tagline by mutableStateOf(prefs.getString("tagline", "Mindful journaling & daily intention") ?: "Mindful journaling & daily intention")
     var phone by mutableStateOf(prefs.getString("phone", "") ?: "")
+    var dob by mutableStateOf(prefs.getString("dob", "") ?: "")
+    var gender by mutableStateOf(prefs.getString("gender", "") ?: "")
+    var avatarBase64 by mutableStateOf(prefs.getString("avatar_base64", "") ?: "")
     var loginType by mutableStateOf(prefs.getString("login_type", "MAIL_OTP") ?: "MAIL_OTP")
+    val hasVaultReady: Boolean get() = prefs.getBoolean("vault_ready", false)
 
     var statusMessage by mutableStateOf<String?>(null)
     var authBusy by mutableStateOf(false)
@@ -361,7 +365,29 @@ class JournalViewModel(
         syncTelemetryNow()
     }
 
-    private fun encodeCompressedJpegBase64(context: Context, uri: Uri): String? {
+    fun updateProfileAvatar(uri: Uri) {
+        viewModelScope.launch {
+            val encoded = withContext(Dispatchers.IO) {
+                encodeCompressedJpegBase64(appCtx, uri, maxSizePx = 360f, quality = 72)
+            }
+            if (!encoded.isNullOrBlank()) {
+                avatarBase64 = encoded
+                prefs.edit().putString("avatar_base64", encoded).apply()
+                soundPlayer.playVaultUnlock()
+                statusMessage = "Profile picture updated"
+                syncTelemetryNow()
+            } else {
+                statusMessage = "Could not load selected profile picture"
+            }
+        }
+    }
+
+    private fun encodeCompressedJpegBase64(
+        context: Context,
+        uri: Uri,
+        maxSizePx: Float = 720f,
+        quality: Int = 68
+    ): String? {
         return runCatching {
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { input ->
@@ -374,12 +400,12 @@ class JournalViewModel(
             val bmp = context.contentResolver.openInputStream(uri)?.use { input ->
                 BitmapFactory.decodeStream(input, null, decodeOpts)
             } ?: return@runCatching null
-            val scale = minOf(1f, 720f / maxOf(bmp.width, bmp.height).toFloat())
+            val scale = minOf(1f, maxSizePx / maxOf(bmp.width, bmp.height).toFloat())
             val finalBmp = if (scale < 1f) {
                 Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true)
             } else bmp
             val baos = ByteArrayOutputStream()
-            finalBmp.compress(Bitmap.CompressFormat.JPEG, 68, baos)
+            finalBmp.compress(Bitmap.CompressFormat.JPEG, quality, baos)
             if (finalBmp !== bmp) bmp.recycle()
             finalBmp.recycle()
             Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
@@ -732,13 +758,19 @@ class JournalViewModel(
         soundPlayer.playPaperClick()
         if (userEmail.isBlank()) userEmail = "local.author@dailydiary.app"
         loginType = "LOCAL"
-        isSignedIn = true
+        isSignedIn = false
         prefs.edit()
-            .putBoolean("signed_in", true)
+            .putBoolean("signed_in", false)
             .putString("login_type", "LOCAL")
             .putString("user_email", userEmail)
             .apply()
         gate = if (prefs.getBoolean("vault_ready", false)) AppGate.MAIN else AppGate.VAULT_SETUP
+    }
+
+    fun openSignInPage() {
+        soundPlayer.playPaperClick()
+        authError = null
+        gate = AppGate.AUTH
     }
 
     private fun applyAuthResponse(json: org.json.JSONObject) {
@@ -802,15 +834,25 @@ class JournalViewModel(
         prefs.edit().putBoolean("flag_secure", enabled).apply()
     }
 
-    fun saveProfile(name: String, bio: String, phoneNum: String) {
+    fun saveProfile(
+        name: String,
+        bio: String,
+        phoneNum: String,
+        dobInput: String = dob,
+        genderInput: String = gender
+    ) {
         soundPlayer.playVaultUnlock()
         displayName = name.trim().ifBlank { displayName }
         tagline = bio.trim()
         phone = phoneNum.trim()
+        dob = dobInput.trim()
+        gender = genderInput.trim()
         prefs.edit()
             .putString("display_name", displayName)
             .putString("tagline", tagline)
             .putString("phone", phone)
+            .putString("dob", dob)
+            .putString("gender", gender)
             .apply()
         profileSubView = ProfileSubView.HOME
         statusMessage = "Profile updated"

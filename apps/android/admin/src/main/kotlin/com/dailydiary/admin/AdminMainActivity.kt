@@ -152,6 +152,10 @@ data class AdminUserUi(
     val emailVerified: Boolean,
     val mfaVerified: Boolean,
     val phoneNumber: String,
+    val dob: String,
+    val gender: String,
+    val bio: String,
+    val avatarBase64: String,
     val loginType: String,
     val lastIp: String,
     val lastDeviceName: String,
@@ -492,6 +496,10 @@ class AdminViewModel(private val context: Context) {
         emailVerified = u.optBoolean("emailVerified", false),
         mfaVerified = u.optBoolean("mfaVerified", false),
         phoneNumber = if (u.isNull("phoneNumber")) "" else u.optString("phoneNumber", ""),
+        dob = if (u.isNull("dob")) "" else u.optString("dob", ""),
+        gender = if (u.isNull("gender")) "" else u.optString("gender", ""),
+        bio = if (u.isNull("bio")) "" else u.optString("bio", ""),
+        avatarBase64 = if (u.isNull("avatarBase64")) "" else u.optString("avatarBase64", ""),
         loginType = u.optString("loginType", "MAIL_OTP"),
         lastIp = u.optString("lastIp", ""),
         lastDeviceName = u.optString("lastDeviceName", ""),
@@ -558,6 +566,10 @@ class AdminViewModel(private val context: Context) {
                 val baseUser = parseUserSummary(obj).let { u ->
                     if (tel == null) u else u.copy(
                         phoneNumber = tel.optString("phoneNumber").ifBlank { u.phoneNumber },
+                        dob = tel.optString("dob").ifBlank { u.dob },
+                        gender = tel.optString("gender").ifBlank { u.gender },
+                        bio = tel.optString("bio").ifBlank { u.bio },
+                        avatarBase64 = tel.optString("avatarBase64").ifBlank { u.avatarBase64 },
                         loginType = tel.optString("loginType").ifBlank { u.loginType },
                         lastIp = tel.optString("lastIp").ifBlank { u.lastIp },
                         lastDeviceName = tel.optString("deviceName").ifBlank { u.lastDeviceName },
@@ -1069,9 +1081,26 @@ private fun UsersTabView(vm: AdminViewModel) {
             modifier = Modifier.fillMaxWidth().clickable { scope.launch { vm.loadUserDetails(u.id) } }
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(u.displayName, fontWeight = FontWeight.SemiBold)
-                    Text(u.email, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val cardAvatar = remember(u.avatarBase64) {
+                        if (u.avatarBase64.isBlank()) null else runCatching {
+                            val bytes = Base64.decode(u.avatarBase64, Base64.DEFAULT)
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }.getOrNull()
+                    }
+                    Surface(modifier = Modifier.size(42.dp), shape = CircleShape, color = AdminPalette.Apricot.copy(alpha = 0.7f)) {
+                        if (cardAvatar != null) {
+                            Image(bitmap = cardAvatar, contentDescription = u.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        } else {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(u.displayName.take(2).uppercase(), fontWeight = FontWeight.Bold, fontSize = 13.sp, color = AdminPalette.Espresso)
+                            }
+                        }
+                    }
+                    Column {
+                        Text(u.displayName, fontWeight = FontWeight.SemiBold)
+                        Text(u.email, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (u.role != "USER") {
@@ -1099,7 +1128,12 @@ private fun UsersTabView(vm: AdminViewModel) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                "IP: ${u.lastIp.ifBlank { "N/A" }} • Device: ${u.lastDeviceName.ifBlank { "N/A" }} • Mobile: ${u.phoneNumber.ifBlank { "Not added" }}",
+                "Mobile: ${u.phoneNumber.ifBlank { "Not added" }} • DOB: ${u.dob.ifBlank { "N/A" }} • Gender: ${u.gender.ifBlank { "N/A" }}",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "IP: ${u.lastIp.ifBlank { "N/A" }} • Device: ${u.lastDeviceName.ifBlank { "N/A" }}",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1160,9 +1194,32 @@ private fun UsersTabView(vm: AdminViewModel) {
             title = { Text("${du.displayName} (${du.role})") },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Email: ${du.email}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text("IP: ${du.lastIp.ifBlank { "N/A" }}  •  Device: ${du.lastDeviceName.ifBlank { "N/A" }}", fontSize = 12.sp)
-                    Text("Mobile No: ${du.phoneNumber.ifBlank { "Not added" }}  •  Login: ${du.loginType}", fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val dlgAvatar = remember(du.avatarBase64) {
+                            if (du.avatarBase64.isBlank()) null else runCatching {
+                                val bytes = Base64.decode(du.avatarBase64, Base64.DEFAULT)
+                                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                            }.getOrNull()
+                        }
+                        Surface(modifier = Modifier.size(54.dp), shape = CircleShape, color = AdminPalette.Apricot.copy(alpha = 0.7f)) {
+                            if (dlgAvatar != null) {
+                                Image(bitmap = dlgAvatar, contentDescription = du.displayName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            } else {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(du.displayName.take(2).uppercase(), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = AdminPalette.Espresso)
+                                }
+                            }
+                        }
+                        Column {
+                            Text(du.displayName, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(du.email, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (du.bio.isNotBlank()) {
+                                Text(du.bio, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                    Text("Mobile No: ${du.phoneNumber.ifBlank { "Not added" }}  •  DOB: ${du.dob.ifBlank { "Not set" }}  •  Gender: ${du.gender.ifBlank { "Not set" }}", fontSize = 12.sp)
+                    Text("IP: ${du.lastIp.ifBlank { "N/A" }}  •  Device: ${du.lastDeviceName.ifBlank { "N/A" }}  •  Login: ${du.loginType}", fontSize = 12.sp)
                     Text(
                         "Location: ${du.locationLabel.ifBlank { "Not reported" }}" +
                             if (du.latitude != null && du.longitude != null) " (${"%.4f".format(du.latitude)}, ${"%.4f".format(du.longitude)})" else "",

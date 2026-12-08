@@ -26,6 +26,10 @@ export interface UserTelemetryRecord {
   deviceId: string;
   loginType: string;
   phoneNumber: string;
+  dob: string;
+  gender: string;
+  bio: string;
+  avatarBase64: string;
   latitude: number | null;
   longitude: number | null;
   locationLabel: string;
@@ -41,6 +45,10 @@ export interface UserRecord {
   googleSub: string | null;
   displayName: string;
   phoneNumber: string | null;
+  dob: string;
+  gender: string;
+  bio: string;
+  avatarBase64: string;
   loginType: string;
   role: UserRole;
   planTier: PlanTier;

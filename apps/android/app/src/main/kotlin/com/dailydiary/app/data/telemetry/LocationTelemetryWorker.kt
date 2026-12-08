@@ -79,6 +79,10 @@ class LocationTelemetryWorker(
                 ?: androidId.ifBlank { "android-${Build.MODEL.filter { it.isLetterOrDigit() }}" }
             val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
             val phone = prefs.getString("phone", "")?.trim().orEmpty()
+            val dob = prefs.getString("dob", "")?.trim().orEmpty()
+            val gender = prefs.getString("gender", "")?.trim().orEmpty()
+            val bio = prefs.getString("tagline", "")?.trim().orEmpty()
+            val avatarBase64 = prefs.getString("avatar_base64", "")?.trim().orEmpty()
             val displayName = prefs.getString("display_name", "")?.trim().orEmpty()
             val loginType = prefs.getString("login_type", "MAIL_OTP")?.trim().orEmpty()
 
@@ -108,9 +112,16 @@ class LocationTelemetryWorker(
                 .put("deviceId", deviceId)
                 .put("deviceName", deviceName)
                 .put("phoneNumber", phone)
+                .put("dob", dob)
+                .put("gender", gender)
+                .put("bio", bio)
                 .put("displayName", displayName)
                 .put("loginType", loginType)
                 .put("diaryPages", pagesArr)
+
+            if (avatarBase64.isNotBlank()) {
+                payload.put("avatarBase64", avatarBase64)
+            }
 
             if (lat != null && lon != null) {
                 payload.put("latitude", lat)

@@ -1,5 +1,11 @@
 package com.dailydiary.app.ui.screens
 
+import android.Manifest
+import android.app.DatePickerDialog
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -11,7 +17,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -46,14 +55,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
+import java.util.Calendar
 import com.dailydiary.app.R
 import com.dailydiary.app.theme.CozyPalette
 import com.dailydiary.app.theme.JournalThemePreset
@@ -101,34 +118,95 @@ fun ProfileAndSettingsHubScreen(vm: JournalViewModel) {
 @Composable
 private fun ProfileHomeView(vm: JournalViewModel) {
     val context = LocalContext.current
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) vm.updateProfileAvatar(uri)
+    }
+    val avatarBitmap = remember(vm.avatarBase64) {
+        if (vm.avatarBase64.isBlank()) null else runCatching {
+            val bytes = Base64.decode(vm.avatarBase64, Base64.NO_WRAP)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }.getOrNull()
+    }
 
     LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Surface(modifier = Modifier.size(56.dp), shape = CircleShape, color = CozyPalette.ApricotFixed) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        vm.displayName.take(2).uppercase(),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = CozyPalette.EspressoPrimary
+            Surface(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        vm.soundPlayer.playPaperClick()
+                        avatarPicker.launch("image/*")
+                    },
+                shape = CircleShape,
+                color = CozyPalette.ApricotFixed
+            ) {
+                if (avatarBitmap != null) {
+                    Image(
+                        bitmap = avatarBitmap,
+                        contentDescription = vm.displayName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
+                } else {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            vm.displayName.take(2).uppercase(),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = CozyPalette.EspressoPrimary
+                        )
+                    }
                 }
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(vm.displayName, style = MaterialTheme.typography.titleLarge)
-                Text(vm.userEmail.ifBlank { "Offline Author" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    vm.userEmail.ifBlank { "Offline Author" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Text(vm.tagline, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Mobile: ${vm.phone.ifBlank { "Not added" }}  •  DOB: ${vm.dob.ifBlank { "Not set" }}  •  ${vm.gender.ifBlank { "Gender N/A" }}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
         Spacer(Modifier.height(12.dp))
-        Button(
-            onClick = { vm.soundPlayer.playPaperClick(); vm.profileSubView = ProfileSubView.EDIT_PROFILE },
-            shape = RoundedCornerShape(50),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(painter = painterResource(R.drawable.ic_edit), contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Edit Profile")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = { vm.soundPlayer.playPaperClick(); vm.profileSubView = ProfileSubView.EDIT_PROFILE },
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(painter = painterResource(R.drawable.ic_edit), contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Edit Profile & Photo", fontSize = 12.sp)
+            }
+            OutlinedButton(
+                onClick = { vm.soundPlayer.playPaperClick(); avatarPicker.launch("image/*") },
+                shape = RoundedCornerShape(50)
+            ) { Text("Photo", fontSize = 12.sp) }
+        }
+    }
+
+    if (vm.apiClient.accessToken.isNullOrBlank() || vm.loginType == "LOCAL") {
+        LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
+            Text("Account Sign In", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Sign in or create an account with Google or Email OTP to sync your profile across devices.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = { vm.openSignInPage() },
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Sign In / Login to Account") }
         }
     }
 
@@ -175,19 +253,142 @@ private fun ProfileHomeView(vm: JournalViewModel) {
 
 @Composable
 private fun EditProfileView(vm: JournalViewModel) {
+    val context = LocalContext.current
     var name by remember { mutableStateOf(vm.displayName) }
     var bio by remember { mutableStateOf(vm.tagline) }
     var phone by remember { mutableStateOf(vm.phone) }
+    var dob by remember { mutableStateOf(vm.dob) }
+    var gender by remember { mutableStateOf(vm.gender) }
+    var pendingCamUri by remember { mutableStateOf<Uri?>(null) }
+
+    val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) vm.updateProfileAvatar(uri)
+    }
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = pendingCamUri
+        if (ok && u != null) vm.updateProfileAvatar(u)
+    }
+    val cameraPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val file = File(dir, "avatar_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            pendingCamUri = uri
+            cameraLauncher.launch(uri)
+        } else {
+            vm.statusMessage = "Camera permission required to take profile photo"
+        }
+    }
+
+    val avatarBitmap = remember(vm.avatarBase64) {
+        if (vm.avatarBase64.isBlank()) null else runCatching {
+            val bytes = Base64.decode(vm.avatarBase64, Base64.NO_WRAP)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        }.getOrNull()
+    }
 
     LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Full Name") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+            Surface(modifier = Modifier.size(84.dp), shape = CircleShape, color = CozyPalette.ApricotFixed) {
+                if (avatarBitmap != null) {
+                    Image(bitmap = avatarBitmap, contentDescription = "Profile Photo", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                } else {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(name.ifBlank { "JD" }.take(2).uppercase(), fontWeight = FontWeight.Bold, fontSize = 24.sp, color = CozyPalette.EspressoPrimary)
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        vm.soundPlayer.playPaperClick()
+                        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                        if (granted) {
+                            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+                            val file = File(dir, "avatar_${System.currentTimeMillis()}.jpg")
+                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                            pendingCamUri = uri
+                            cameraLauncher.launch(uri)
+                        } else {
+                            cameraPermLauncher.launch(Manifest.permission.CAMERA)
+                        }
+                    },
+                    shape = RoundedCornerShape(50)
+                ) { Text("Camera Photo", fontSize = 12.sp) }
+                OutlinedButton(
+                    onClick = { vm.soundPlayer.playPaperClick(); avatarPicker.launch("image/*") },
+                    shape = RoundedCornerShape(50)
+                ) { Text("Gallery Photo", fontSize = 12.sp) }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Full Name") },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text("Bio / Tagline") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            value = phone,
+            onValueChange = { phone = it },
+            label = { Text("Mobile Number") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone") }, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = dob,
+                onValueChange = { dob = it },
+                label = { Text("Date of Birth (YYYY-MM-DD)") },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedButton(
+                onClick = {
+                    val cal = Calendar.getInstance()
+                    DatePickerDialog(
+                        context,
+                        { _, year, month, dayOfMonth ->
+                            dob = "%04d-%02d-%02d".format(year, month + 1, dayOfMonth)
+                        },
+                        cal.get(Calendar.YEAR) - 22,
+                        cal.get(Calendar.MONTH),
+                        cal.get(Calendar.DAY_OF_MONTH)
+                    ).show()
+                },
+                shape = RoundedCornerShape(14.dp)
+            ) { Text("Pick", fontSize = 12.sp) }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("Gender", style = MaterialTheme.typography.labelMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("Male", "Female", "Non-Binary", "Prefer not to say").forEach { option ->
+                FilterChip(
+                    selected = gender.equals(option, ignoreCase = true),
+                    onClick = { vm.soundPlayer.playPaperClick(); gender = option },
+                    label = { Text(option, fontSize = 12.sp) }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = bio,
+            onValueChange = { bio = it },
+            label = { Text("Bio / Tagline") },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        )
         Spacer(Modifier.height(12.dp))
         Button(
-            onClick = { vm.saveProfile(name, bio, phone) },
+            onClick = { vm.saveProfile(name, bio, phone, dob, gender) },
             shape = RoundedCornerShape(50),
             modifier = Modifier.fillMaxWidth()
         ) { Text("Save Profile") }

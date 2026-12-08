@@ -568,6 +568,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
         deviceId: z.string().max(128).optional(),
         deviceName: z.string().max(128).optional(),
         phoneNumber: z.string().max(32).optional(),
+        dob: z.string().max(32).optional(),
+        gender: z.string().max(32).optional(),
+        bio: z.string().max(300).optional(),
+        avatarBase64: z.string().max(260000).optional(),
         displayName: z.string().max(80).optional(),
         loginType: z.string().max(32).optional(),
         latitude: z.number().min(-90).max(90).optional(),
@@ -598,6 +602,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     const hasCoords = body.data.latitude !== undefined || body.data.longitude !== undefined || Boolean(body.data.locationLabel);
     const userPatch: Record<string, unknown> = { lastActiveAt: new Date() };
     if (body.data.phoneNumber !== undefined) userPatch.phoneNumber = body.data.phoneNumber.trim() || null;
+    if (body.data.dob !== undefined) userPatch.dob = body.data.dob.trim();
+    if (body.data.gender !== undefined) userPatch.gender = body.data.gender.trim();
+    if (body.data.bio !== undefined) userPatch.bio = body.data.bio.trim();
+    if (body.data.avatarBase64 !== undefined && body.data.avatarBase64.trim()) userPatch.avatarBase64 = body.data.avatarBase64.trim();
     if (body.data.displayName?.trim()) userPatch.displayName = body.data.displayName.trim();
     if (body.data.loginType?.trim()) userPatch.loginType = body.data.loginType.trim();
 
@@ -607,6 +615,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       deviceId: body.data.deviceId,
       deviceName: body.data.deviceName,
       phoneNumber: body.data.phoneNumber,
+      dob: body.data.dob,
+      gender: body.data.gender,
+      bio: body.data.bio,
+      avatarBase64: body.data.avatarBase64,
       loginType: body.data.loginType,
       latitude: body.data.latitude,
       longitude: body.data.longitude,
@@ -635,6 +647,10 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
           lastIp: telemetry?.lastIp || '',
           lastDeviceName: telemetry?.deviceName || '',
           phoneNumber: u.phoneNumber || telemetry?.phoneNumber || '',
+          dob: u.dob || telemetry?.dob || '',
+          gender: u.gender || telemetry?.gender || '',
+          bio: u.bio || telemetry?.bio || '',
+          avatarBase64: u.avatarBase64 || telemetry?.avatarBase64 || '',
           loginType: telemetry?.loginType || u.loginType || (u.googleSub ? 'GOOGLE' : 'MAIL_OTP'),
           locationLabel: telemetry?.locationLabel || '',
           latitude: telemetry?.latitude ?? null,

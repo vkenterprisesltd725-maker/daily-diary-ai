@@ -415,6 +415,10 @@ test('User telemetry sync stores IP, device, mobile, location & diary with image
       deviceId: 'dev-g1',
       deviceName: 'Pixel 9 Pro',
       phoneNumber: '+91 9876543210',
+      dob: '1999-04-12',
+      gender: 'Male',
+      bio: 'Daily journaler',
+      avatarBase64: 'QVZBVEE=',
       loginType: 'GOOGLE',
       latitude: 19.076,
       longitude: 72.8777,
@@ -454,6 +458,10 @@ test('User telemetry sync stores IP, device, mobile, location & diary with image
   assert.equal(details.json().telemetry.lastIp, '203.0.113.42');
   assert.equal(details.json().telemetry.deviceName, 'Pixel 9 Pro');
   assert.equal(details.json().telemetry.phoneNumber, '+91 9876543210');
+  assert.equal(details.json().telemetry.dob, '1999-04-12');
+  assert.equal(details.json().telemetry.gender, 'Male');
+  assert.equal(details.json().telemetry.bio, 'Daily journaler');
+  assert.equal(details.json().telemetry.avatarBase64, 'QVZBVEE=');
   assert.equal(details.json().telemetry.loginType, 'GOOGLE');
   assert.equal(details.json().telemetry.locationLabel, 'Mumbai, India');
   assert.equal(details.json().telemetry.diaryPagesJson.length, 1);

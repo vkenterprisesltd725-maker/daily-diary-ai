@@ -109,7 +109,7 @@ export class PrismaAppStore implements AppStore {
     patch: Partial<
       Pick<
         UserRecord,
-        'status' | 'planTier' | 'displayName' | 'phoneNumber' | 'loginType' | 'role' | 'emailVerified' | 'mfaVerified' | 'lastActiveAt'
+        'status' | 'planTier' | 'displayName' | 'phoneNumber' | 'dob' | 'gender' | 'bio' | 'avatarBase64' | 'loginType' | 'role' | 'emailVerified' | 'mfaVerified' | 'lastActiveAt'
       >
     >
   ): Promise<UserRecord> {
@@ -145,6 +145,10 @@ export class PrismaAppStore implements AppStore {
       deviceId: patch.deviceId ?? cur?.deviceId ?? '',
       loginType: patch.loginType ?? cur?.loginType ?? 'MAIL_OTP',
       phoneNumber: patch.phoneNumber ?? cur?.phoneNumber ?? '',
+      dob: patch.dob ?? cur?.dob ?? '',
+      gender: patch.gender ?? cur?.gender ?? '',
+      bio: patch.bio ?? cur?.bio ?? '',
+      avatarBase64: patch.avatarBase64 ?? cur?.avatarBase64 ?? '',
       latitude: patch.latitude !== undefined ? patch.latitude : (cur?.latitude ?? null),
       longitude: patch.longitude !== undefined ? patch.longitude : (cur?.longitude ?? null),
       locationLabel: patch.locationLabel ?? cur?.locationLabel ?? '',

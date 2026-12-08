@@ -39,6 +39,10 @@ export interface UserTelemetryInfo {
   deviceId: string;
   loginType: string;
   phoneNumber: string;
+  dob: string;
+  gender: string;
+  bio: string;
+  avatarBase64: string;
   latitude: number | null;
   longitude: number | null;
   locationLabel: string;
@@ -59,6 +63,10 @@ export interface AdminUser {
   hasGoogle: boolean;
   activeDevices: number;
   phoneNumber?: string;
+  dob?: string;
+  gender?: string;
+  bio?: string;
+  avatarBase64?: string;
   loginType?: string;
   lastIp?: string;
   lastDeviceName?: string;

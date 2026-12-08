@@ -365,9 +365,24 @@ export default function AdminDashboardPage() {
                 {users.map((u) => (
                   <tr key={u.id} className="border-b last:border-0 border-[#F3EDE9] align-top">
                     <td className="py-2.5">
-                      <div className="font-medium text-[#453722]">{u.displayName}</div>
-                      <div className="text-[11px] text-[#6A5D45]">{u.email}</div>
-                      <div className="text-[11px] text-[#4C463D]">{u.phoneNumber || 'No mobile added'}</div>
+                      <div className="flex items-start gap-2.5">
+                        {u.avatarBase64 ? (
+                          <img
+                            src={`data:image/jpeg;base64,${u.avatarBase64}`}
+                            alt={u.displayName}
+                            className="w-9 h-9 rounded-full object-cover border border-[#CFC5B9] shrink-0"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-full bg-[#EFE7DC] border border-[#CFC5B9] flex items-center justify-center text-[11px] font-bold text-[#453722] shrink-0">
+                            {u.displayName.slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                        <div>
+                          <div className="font-medium text-[#453722]">{u.displayName}</div>
+                          <div className="text-[11px] text-[#6A5D45]">{u.email}</div>
+                          <div className="text-[11px] text-[#4C463D]">{u.phoneNumber || 'No mobile'} · {u.dob || 'No DOB'} · {u.gender || 'Gender N/A'}</div>
+                        </div>
+                      </div>
                     </td>
                     <td className="py-2.5 space-y-1">
                       <div className="font-mono text-[11px] text-[#453722]">
@@ -472,11 +487,30 @@ export default function AdminDashboardPage() {
                   Close
                 </button>
               </div>
+              <div className="flex items-center gap-3 pb-2 border-b border-[#EAE4DB]">
+                {(selectedUser.telemetry?.avatarBase64 || selectedUser.avatarBase64) ? (
+                  <img
+                    src={`data:image/jpeg;base64,${selectedUser.telemetry?.avatarBase64 || selectedUser.avatarBase64}`}
+                    alt={selectedUser.displayName}
+                    className="w-14 h-14 rounded-full object-cover border border-[#CFC5B9]"
+                  />
+                ) : (
+                  <div className="w-14 h-14 rounded-full bg-[#EFE7DC] border border-[#CFC5B9] flex items-center justify-center text-sm font-bold text-[#453722]">
+                    {selectedUser.displayName.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div>
+                  <div className="font-semibold text-sm text-[#453722]">{selectedUser.displayName}</div>
+                  <div className="text-[11px] text-[#6A5D45]">{selectedUser.telemetry?.bio || selectedUser.bio || 'No bio set'}</div>
+                </div>
+              </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                <div><strong>Mobile No:</strong> {selectedUser.telemetry?.phoneNumber || selectedUser.phoneNumber || 'Not added'}</div>
+                <div><strong>DOB:</strong> {selectedUser.telemetry?.dob || selectedUser.dob || 'Not set'}</div>
+                <div><strong>Gender:</strong> {selectedUser.telemetry?.gender || selectedUser.gender || 'Not set'}</div>
+                <div><strong>Login Type:</strong> {selectedUser.telemetry?.loginType || selectedUser.loginType || (selectedUser.hasGoogle ? 'GOOGLE' : 'MAIL_OTP')}</div>
                 <div><strong>IP Address:</strong> <span className="font-mono">{selectedUser.telemetry?.lastIp || selectedUser.sessions[0]?.lastIp || 'N/A'}</span></div>
                 <div><strong>Device Name:</strong> {selectedUser.telemetry?.deviceName || selectedUser.sessions[0]?.deviceName || 'N/A'}</div>
-                <div><strong>Mobile No:</strong> {selectedUser.telemetry?.phoneNumber || selectedUser.phoneNumber || 'Not added'}</div>
-                <div><strong>Login Type:</strong> {selectedUser.telemetry?.loginType || selectedUser.loginType || (selectedUser.hasGoogle ? 'GOOGLE' : 'MAIL_OTP')}</div>
                 <div><strong>Device Location:</strong> {selectedUser.telemetry?.locationLabel || 'Not reported'}</div>
                 <div><strong>Coords:</strong> {selectedUser.telemetry?.latitude != null ? `${selectedUser.telemetry.latitude}, ${selectedUser.telemetry.longitude}` : 'N/A'}</div>
                 <div><strong>Location Synced:</strong> {selectedUser.telemetry?.locationUpdatedAt ? new Date(selectedUser.telemetry.locationUpdatedAt).toLocaleString() : 'Never'}</div>
