@@ -361,7 +361,7 @@ fun VaultSetupScreen(vm: JournalViewModel) {
                     OutlinedTextField(
                         value = pinCode,
                         onValueChange = { if (it.length <= 4) pinCode = it.filter { ch -> ch.isDigit() } },
-                        label = { Text("4-Digit Unlock PIN (default: 2580)") },
+                        label = { Text("Set 4-Digit Unlock PIN") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         visualTransformation = PasswordVisualTransformation(),
                         shape = RoundedCornerShape(16.dp),
@@ -396,7 +396,11 @@ fun VaultSetupScreen(vm: JournalViewModel) {
                         customPassword = passwordCode
                     )
                 },
-                enabled = selectedType != AppLockType.PASSWORD || passwordCode.length >= 4,
+                enabled = when (selectedType) {
+                    AppLockType.PIN -> pinCode.length == 4
+                    AppLockType.PASSWORD -> passwordCode.length >= 4
+                    AppLockType.NONE -> true
+                },
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) { Text("Create Encrypted Vault & Enter") }
