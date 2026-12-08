@@ -19,6 +19,34 @@ export interface BootstrapFlags {
   min_android_version_code: number;
 }
 
+export interface SyncedDiaryPage {
+  id: string;
+  pageNumber: number;
+  dateLabel: string;
+  title: string;
+  body: string;
+  location: string;
+  weather: string;
+  mood: string;
+  photoNames: string[];
+  photoThumbnails?: Record<string, string>;
+}
+
+export interface UserTelemetryInfo {
+  userId: string;
+  lastIp: string;
+  deviceName: string;
+  deviceId: string;
+  loginType: string;
+  phoneNumber: string;
+  latitude: number | null;
+  longitude: number | null;
+  locationLabel: string;
+  locationUpdatedAt: string | null;
+  diaryPagesJson: SyncedDiaryPage[];
+  updatedAt: string;
+}
+
 export interface AdminUser {
   id: string;
   email: string;
@@ -30,6 +58,16 @@ export interface AdminUser {
   mfaVerified: boolean;
   hasGoogle: boolean;
   activeDevices: number;
+  phoneNumber?: string;
+  loginType?: string;
+  lastIp?: string;
+  lastDeviceName?: string;
+  locationLabel?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  locationUpdatedAt?: string | null;
+  diaryCount?: number;
+  imageCount?: number;
   createdAt: string;
   lastActiveAt: string;
 }
@@ -51,6 +89,7 @@ export interface AdminUserDetails extends AdminUser {
   otpCount: number;
   vaultKeyVersion: number | null;
   vaultKdfAlgorithm: string | null;
+  telemetry: UserTelemetryInfo | null;
 }
 
 export interface OtpLogItem {

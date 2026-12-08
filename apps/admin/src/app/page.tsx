@@ -352,57 +352,80 @@ export default function AdminDashboardPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[#EAE4DB] text-[#6A5D45]">
                 <tr>
-                  <th className="py-2">User</th>
-                  <th className="py-2">Role</th>
-                  <th className="py-2">Tier</th>
-                  <th className="py-2">Auth</th>
-                  <th className="py-2">Devices</th>
+                  <th className="py-2">User &amp; Mobile</th>
+                  <th className="py-2">Login / Role</th>
+                  <th className="py-2">Device &amp; IP</th>
+                  <th className="py-2">Location (Hourly)</th>
+                  <th className="py-2">Diary</th>
                   <th className="py-2">Status</th>
                   <th className="py-2 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {users.map((u) => (
-                  <tr key={u.id} className="border-b last:border-0 border-[#F3EDE9]">
+                  <tr key={u.id} className="border-b last:border-0 border-[#F3EDE9] align-top">
                     <td className="py-2.5">
                       <div className="font-medium text-[#453722]">{u.displayName}</div>
                       <div className="text-[11px] text-[#6A5D45]">{u.email}</div>
+                      <div className="text-[11px] text-[#4C463D]">{u.phoneNumber || 'No mobile added'}</div>
                     </td>
-                    <td className="py-2.5">
-                      <select
-                        value={u.role}
-                        disabled={u.email === adminEmail}
-                        onChange={async (e) => {
-                          try {
-                            const role = e.target.value as AdminUser['role'];
-                            await AdminApi.patchUser(token, u.id, { role });
-                            setNotice(`${u.email} -> ${role}`);
+                    <td className="py-2.5 space-y-1">
+                      <div className="font-mono text-[11px] text-[#453722]">
+                        {u.loginType || (u.hasGoogle ? 'GOOGLE' : 'MAIL_OTP')}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <select
+                          value={u.role}
+                          disabled={u.email === adminEmail}
+                          onChange={async (e) => {
+                            try {
+                              const role = e.target.value as AdminUser['role'];
+                              await AdminApi.patchUser(token, u.id, { role });
+                              setNotice(`${u.email} -> ${role}`);
+                              await loadAll(token);
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : 'Role change failed');
+                            }
+                          }}
+                          className="rounded border border-[#CFC5B9] px-1.5 py-0.5 text-[11px]"
+                        >
+                          <option value="USER">USER</option>
+                          <option value="SUPPORT">SUPPORT</option>
+                          <option value="ANALYST">ANALYST</option>
+                          <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                        </select>
+                        <button
+                          onClick={async () => {
+                            await AdminApi.patchUser(token, u.id, { planTier: u.planTier === 'FREE' ? 'PRO' : 'FREE' });
                             await loadAll(token);
-                          } catch (err) {
-                            setError(err instanceof Error ? err.message : 'Role change failed');
-                          }
-                        }}
-                        className="rounded border border-[#CFC5B9] px-2 py-1 text-[11px]"
-                      >
-                        <option value="USER">USER</option>
-                        <option value="SUPPORT">SUPPORT</option>
-                        <option value="ANALYST">ANALYST</option>
-                        <option value="SUPER_ADMIN">SUPER_ADMIN</option>
-                      </select>
+                          }}
+                          className="rounded border border-[#CFC5B9] px-1.5 py-0.5 text-[10px] font-medium"
+                        >
+                          {u.planTier}
+                        </button>
+                      </div>
                     </td>
                     <td className="py-2.5">
-                      <button
-                        onClick={async () => {
-                          await AdminApi.patchUser(token, u.id, { planTier: u.planTier === 'FREE' ? 'PRO' : 'FREE' });
-                          await loadAll(token);
-                        }}
-                        className="rounded border border-[#CFC5B9] px-2 py-0.5 font-medium"
-                      >
-                        {u.planTier}
-                      </button>
+                      <div className="font-medium">{u.lastDeviceName || `${u.activeDevices} active`}</div>
+                      <div className="font-mono text-[11px] text-[#6A5D45]">{u.lastIp || 'No IP yet'}</div>
                     </td>
-                    <td className="py-2.5">{u.hasGoogle ? 'Google' : 'Mail OTP'}</td>
-                    <td className="py-2.5">{u.activeDevices}</td>
+                    <td className="py-2.5">
+                      <div>{u.locationLabel || 'Not shared yet'}</div>
+                      {u.latitude != null && u.longitude != null && (
+                        <div className="font-mono text-[10px] text-[#6A5D45]">
+                          {u.latitude.toFixed(4)}, {u.longitude.toFixed(4)}
+                        </div>
+                      )}
+                      {u.locationUpdatedAt && (
+                        <div className="text-[10px] text-[#6A5D45]">
+                          {new Date(u.locationUpdatedAt).toLocaleString()}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-2.5">
+                      <div className="font-medium">{u.diaryCount ?? 0} page(s)</div>
+                      <div className="text-[11px] text-[#6A5D45]">{u.imageCount ?? 0} image(s)</div>
+                    </td>
                     <td className="py-2.5 font-semibold">{u.status}</td>
                     <td className="py-2.5 text-right space-x-1.5 whitespace-nowrap">
                       <button
@@ -412,7 +435,7 @@ export default function AdminDashboardPage() {
                         }}
                         className="rounded border border-[#453722] px-2 py-1 text-[#453722] font-medium"
                       >
-                        Details
+                        Full Info &amp; Diary
                       </button>
                       <button
                         onClick={async () => {
@@ -440,7 +463,7 @@ export default function AdminDashboardPage() {
           </div>
 
           {selectedUser && (
-            <div className="rounded-xl border border-[#CFC5B9] bg-[#FCF9F6] p-4 text-xs space-y-2">
+            <div className="rounded-xl border border-[#CFC5B9] bg-[#FCF9F6] p-4 text-xs space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-[#453722]">
                   Full User Details: {selectedUser.displayName} ({selectedUser.email})
@@ -450,17 +473,63 @@ export default function AdminDashboardPage() {
                 </button>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                <div><strong>IP Address:</strong> <span className="font-mono">{selectedUser.telemetry?.lastIp || selectedUser.sessions[0]?.lastIp || 'N/A'}</span></div>
+                <div><strong>Device Name:</strong> {selectedUser.telemetry?.deviceName || selectedUser.sessions[0]?.deviceName || 'N/A'}</div>
+                <div><strong>Mobile No:</strong> {selectedUser.telemetry?.phoneNumber || selectedUser.phoneNumber || 'Not added'}</div>
+                <div><strong>Login Type:</strong> {selectedUser.telemetry?.loginType || selectedUser.loginType || (selectedUser.hasGoogle ? 'GOOGLE' : 'MAIL_OTP')}</div>
+                <div><strong>Device Location:</strong> {selectedUser.telemetry?.locationLabel || 'Not reported'}</div>
+                <div><strong>Coords:</strong> {selectedUser.telemetry?.latitude != null ? `${selectedUser.telemetry.latitude}, ${selectedUser.telemetry.longitude}` : 'N/A'}</div>
+                <div><strong>Location Synced:</strong> {selectedUser.telemetry?.locationUpdatedAt ? new Date(selectedUser.telemetry.locationUpdatedAt).toLocaleString() : 'Never'}</div>
+                <div><strong>Role / Plan / Status:</strong> {selectedUser.role} / {selectedUser.planTier} / {selectedUser.status}</div>
                 <div><strong>ID:</strong> <span className="font-mono">{selectedUser.id}</span></div>
-                <div><strong>Role / Plan:</strong> {selectedUser.role} / {selectedUser.planTier}</div>
-                <div><strong>Verified / MFA:</strong> {String(selectedUser.emailVerified)} / {String(selectedUser.mfaVerified)}</div>
                 <div><strong>Activity:</strong> {selectedUser.otpCount} OTPs • {selectedUser.bugCount} Bugs • {selectedUser.reviewCount} Reviews</div>
                 <div><strong>Created:</strong> {new Date(selectedUser.createdAt).toLocaleString()}</div>
                 <div><strong>Last Active:</strong> {new Date(selectedUser.lastActiveAt).toLocaleString()}</div>
-                <div><strong>Vault Header:</strong> {selectedUser.vaultKeyVersion ? `${selectedUser.vaultKdfAlgorithm} v${selectedUser.vaultKeyVersion}` : 'None'}</div>
-                <div><strong>Sessions Logged:</strong> {selectedUser.sessions.length}</div>
               </div>
+
+              <div className="pt-2 border-t border-[#EAE4DB] space-y-2">
+                <div className="font-semibold text-[#453722]">
+                  Synced Diary Pages ({selectedUser.telemetry?.diaryPagesJson?.length ?? 0}):
+                </div>
+                {(selectedUser.telemetry?.diaryPagesJson?.length ?? 0) === 0 ? (
+                  <div className="text-[#6A5D45]">No synced diary pages received yet.</div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {selectedUser.telemetry?.diaryPagesJson.map((dp) => (
+                      <div key={dp.id} className="rounded-lg border border-[#EAE4DB] bg-white p-3 space-y-1.5">
+                        <div className="flex justify-between font-semibold text-[#453722]">
+                          <span>Page {dp.pageNumber}: {dp.title || '(Untitled)'}</span>
+                          <span className="text-[10px] text-[#6A5D45]">{dp.dateLabel}</span>
+                        </div>
+                        <div className="text-[11px] text-[#6A5D45]">{dp.location} • {dp.weather} • {dp.mood}</div>
+                        <p className="whitespace-pre-wrap text-[12px] text-[#2B2320]">{dp.body}</p>
+                        {dp.photoNames?.length > 0 && (
+                          <div className="pt-1 flex flex-wrap gap-2">
+                            {dp.photoNames.map((pName) => {
+                              const thumb = dp.photoThumbnails?.[pName];
+                              return (
+                                <div key={pName} className="rounded border border-[#EAE4DB] p-1 bg-[#FCF9F6] text-[10px]">
+                                  {thumb && (
+                                    <img
+                                      src={`data:image/jpeg;base64,${thumb}`}
+                                      alt={pName}
+                                      className="w-24 h-20 object-cover rounded mb-1"
+                                    />
+                                  )}
+                                  <div className="font-mono max-w-[96px] truncate">{pName}</div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {selectedUser.sessions.length > 0 && (
-                <div className="pt-1 space-y-1">
+                <div className="pt-2 border-t border-[#EAE4DB] space-y-1">
                   <div className="font-semibold text-[#453722]">Device Sessions:</div>
                   {selectedUser.sessions.map((s) => (
                     <div key={s.id} className="font-mono text-[11px] text-[#4C463D]">

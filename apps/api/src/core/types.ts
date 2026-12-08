@@ -6,12 +6,42 @@ export type BugSeverity = 'LOW' | 'MEDIUM' | 'CRITICAL';
 export type BugStatus = 'OPEN' | 'TRIAGED' | 'RESOLVED';
 export type FeedbackType = 'REVIEW' | 'SUGGESTION';
 
+export interface SyncedDiaryPage {
+  id: string;
+  pageNumber: number;
+  dateLabel: string;
+  title: string;
+  body: string;
+  location: string;
+  weather: string;
+  mood: string;
+  photoNames: string[];
+  photoThumbnails?: Record<string, string>;
+}
+
+export interface UserTelemetryRecord {
+  userId: string;
+  lastIp: string;
+  deviceName: string;
+  deviceId: string;
+  loginType: string;
+  phoneNumber: string;
+  latitude: number | null;
+  longitude: number | null;
+  locationLabel: string;
+  locationUpdatedAt: Date | null;
+  diaryPagesJson: SyncedDiaryPage[];
+  updatedAt: Date;
+}
+
 export interface UserRecord {
   id: string;
   email: string;
   emailVerified: boolean;
   googleSub: string | null;
   displayName: string;
+  phoneNumber: string | null;
+  loginType: string;
   role: UserRole;
   planTier: PlanTier;
   status: AccountStatus;
@@ -29,6 +59,7 @@ export interface AdminUserDetailsRecord extends UserRecord {
   otpCount: number;
   vaultKeyVersion: number | null;
   vaultKdfAlgorithm: string | null;
+  telemetry: UserTelemetryRecord | null;
 }
 
 export interface SessionRecord {
@@ -145,13 +176,29 @@ export interface AppStore {
   findUserById(id: string): Promise<UserRecord | null>;
   findUserByEmail(email: string): Promise<UserRecord | null>;
   findUserByGoogleSub(sub: string): Promise<UserRecord | null>;
-  upsertUserOnAuth(input: { email: string; googleSub?: string; displayName?: string }): Promise<UserRecord>;
+  upsertUserOnAuth(input: {
+    email: string;
+    googleSub?: string;
+    displayName?: string;
+    loginType?: string;
+    phoneNumber?: string;
+  }): Promise<UserRecord>;
   updateUser(
     id: string,
-    patch: Partial<Pick<UserRecord, 'status' | 'planTier' | 'displayName' | 'role' | 'emailVerified' | 'mfaVerified' | 'lastActiveAt'>>
+    patch: Partial<
+      Pick<
+        UserRecord,
+        'status' | 'planTier' | 'displayName' | 'phoneNumber' | 'loginType' | 'role' | 'emailVerified' | 'mfaVerified' | 'lastActiveAt'
+      >
+    >
   ): Promise<UserRecord>;
   listUsers(query?: string): Promise<UserRecord[]>;
   getUserDetails(userId: string): Promise<AdminUserDetailsRecord | null>;
+  getUserTelemetry(userId: string): Promise<UserTelemetryRecord | null>;
+  upsertUserTelemetry(
+    userId: string,
+    patch: Partial<Omit<UserTelemetryRecord, 'userId' | 'updatedAt'>>
+  ): Promise<UserTelemetryRecord>;
   countActiveSessionsByUser(userId: string): Promise<number>;
 
   createSession(input: Omit<SessionRecord, 'id' | 'createdAt' | 'revokedAt'>): Promise<SessionRecord>;

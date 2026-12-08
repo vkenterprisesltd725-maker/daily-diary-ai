@@ -1,7 +1,23 @@
 package com.dailydiary.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.media.MediaRecorder
+import android.net.Uri
+import android.os.Build
+import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.delay
+import java.io.File
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -175,9 +191,15 @@ fun DiaryHubScreen(vm: JournalViewModel) {
 
 @Composable
 private fun DiaryPagesView(vm: JournalViewModel) {
+    val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val searchFocus = remember { FocusRequester() }
     var askQuestion by remember { mutableStateOf("") }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var isRecordingVoice by remember { mutableStateOf(false) }
+    var voiceSeconds by remember { mutableIntStateOf(0) }
+    var voiceRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var voiceOutputFile by remember { mutableStateOf<File?>(null) }
 
     val filtered = vm.entries.filter { entry ->
         val matchesPerson = vm.personFilterId == null || vm.personFilterId in entry.peopleIds
@@ -191,14 +213,103 @@ private fun DiaryPagesView(vm: JournalViewModel) {
     val activeIndex = vm.currentPageIndex.coerceAtMost((filtered.size - 1).coerceAtLeast(0))
     val activePage = filtered.getOrNull(activeIndex)
 
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured ->
+        val uri = pendingCameraUri
+        if (captured && uri != null && activePage != null) {
+            vm.attachPhotoFromUri(activePage.id, uri, "Camera")
+        }
+    }
+
+    val cameraPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val file = File(dir, "capture_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            pendingCameraUri = uri
+            cameraLauncher.launch(uri)
+        } else {
+            vm.statusMessage = "Camera permission is needed to capture diary photos"
+        }
+    }
+
+    fun launchCameraFlow() {
+        vm.soundPlayer.playPaperClick()
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val file = File(dir, "capture_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            pendingCameraUri = uri
+            cameraLauncher.launch(uri)
+        } else {
+            cameraPermLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun toggleVoiceRecording() {
+        if (activePage == null) return
+        if (isRecordingVoice) {
+            runCatching { voiceRecorder?.stop() }
+            runCatching { voiceRecorder?.release() }
+            voiceRecorder = null
+            isRecordingVoice = false
+            val secs = voiceSeconds.coerceAtLeast(1)
+            val label = voiceOutputFile?.name ?: "voice_${System.currentTimeMillis()}.m4a"
+            voiceOutputFile = null
+            voiceSeconds = 0
+            vm.appendVoiceNote(activePage.id, label, secs)
+            return
+        }
+        val dir = File(context.filesDir, "voice_notes").apply { mkdirs() }
+        val outFile = File(dir, "voice_${System.currentTimeMillis()}.m4a")
+        val rec = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else MediaRecorder()
+        val started = runCatching {
+            rec.setAudioSource(MediaRecorder.AudioSource.MIC)
+            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            rec.setOutputFile(outFile.absolutePath)
+            rec.prepare()
+            rec.start()
+            true
+        }.getOrDefault(false)
+        if (started) {
+            voiceRecorder = rec
+            voiceOutputFile = outFile
+            voiceSeconds = 0
+            isRecordingVoice = true
+            vm.statusMessage = "Recording voice note..."
+        } else {
+            runCatching { rec.release() }
+            vm.statusMessage = "Unable to start microphone recorder"
+        }
+    }
+
+    val micPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            toggleVoiceRecording()
+        } else {
+            vm.statusMessage = "Microphone permission is required for voice notes"
+        }
+    }
+
+    LaunchedEffect(isRecordingVoice) {
+        while (isRecordingVoice) {
+            delay(1000)
+            voiceSeconds += 1
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { voiceRecorder?.stop() }
+            runCatching { voiceRecorder?.release() }
+        }
+    }
+
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && activePage != null) {
-            vm.soundPlayer.playVaultUnlock()
-            val photoTag = "Photo_${uri.lastPathSegment?.takeLast(12) ?: System.currentTimeMillis()}.enc"
-            vm.entries = vm.entries.map {
-                if (it.id == activePage.id) it.copy(photoNames = it.photoNames + photoTag) else it
-            }
-            vm.statusMessage = "Encrypted & attached $photoTag"
+            vm.attachPhotoFromUri(activePage.id, uri, "Gallery")
         }
     }
 
@@ -469,7 +580,7 @@ private fun DiaryPagesView(vm: JournalViewModel) {
                 BasicTextField(
                     value = page.title,
                     onValueChange = { newTitle ->
-                        vm.entries = vm.entries.map { if (it.id == page.id) it.copy(title = newTitle) else it }
+                        vm.updateDiaryPage(page.id) { it.copy(title = newTitle) }
                     },
                     textStyle = TextStyle(
                         fontFamily = FontFamily.Serif,
@@ -485,7 +596,7 @@ private fun DiaryPagesView(vm: JournalViewModel) {
                 BasicTextField(
                     value = page.body,
                     onValueChange = { newBody ->
-                        vm.entries = vm.entries.map { if (it.id == page.id) it.copy(body = newBody) else it }
+                        vm.updateDiaryPage(page.id) { it.copy(body = newBody) }
                     },
                     textStyle = TextStyle(
                         fontFamily = FontFamily.SansSerif,
@@ -528,35 +639,89 @@ private fun DiaryPagesView(vm: JournalViewModel) {
                     }
                 }
 
-                // Live Encrypted Photos Strip + Add Photo Button
+                // Live Encrypted Photos Strip + Camera + Gallery + Voice Note
                 Row(
                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     page.photoNames.forEach { pName ->
+                        val b64 = page.photoThumbnails[pName]
+                        val bmp = remember(b64) {
+                            if (b64.isNullOrBlank()) null
+                            else runCatching {
+                                val bytes = Base64.decode(b64, Base64.NO_WRAP)
+                                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            }.getOrNull()
+                        }
                         Surface(
-                            modifier = Modifier.size(width = 104.dp, height = 68.dp),
+                            modifier = Modifier.size(width = 110.dp, height = 74.dp),
                             shape = RoundedCornerShape(14.dp),
                             color = CozyPalette.ApricotFixed.copy(alpha = if (vm.darkTheme) 0.25f else 0.8f),
                             border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.6f))
                         ) {
-                            Column(
-                                modifier = Modifier.fillMaxSize().padding(8.dp),
-                                verticalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_photo),
-                                    contentDescription = pName,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(pName, fontSize = 10.sp, maxLines = 1)
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = pName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    Surface(
+                                        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+                                        color = Color.Black.copy(alpha = 0.55f)
+                                    ) {
+                                        Text(
+                                            pName,
+                                            fontSize = 9.sp,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                } else {
+                                    Column(
+                                        modifier = Modifier.fillMaxSize().padding(8.dp),
+                                        verticalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_photo),
+                                            contentDescription = pName,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(pName, fontSize = 10.sp, maxLines = 1)
+                                    }
+                                }
                             }
                         }
                     }
                     Surface(
                         modifier = Modifier
-                            .size(width = 96.dp, height = 68.dp)
+                            .size(width = 92.dp, height = 74.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { launchCameraFlow() },
+                        shape = RoundedCornerShape(14.dp),
+                        color = CozyPalette.ApricotFixed.copy(alpha = if (vm.darkTheme) 0.22f else 0.65f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_photo),
+                                contentDescription = "Take Photo",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text("Camera", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .size(width = 92.dp, height = 74.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .clickable {
                                 vm.soundPlayer.playPaperClick()
@@ -577,7 +742,42 @@ private fun DiaryPagesView(vm: JournalViewModel) {
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Text("Add Photo", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Gallery", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .size(width = 96.dp, height = 74.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                vm.soundPlayer.playPaperClick()
+                                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                                if (granted || isRecordingVoice) {
+                                    toggleVoiceRecording()
+                                } else {
+                                    micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isRecordingVoice) MaterialTheme.colorScheme.errorContainer else Color.Transparent,
+                        border = BorderStroke(1.dp, if (isRecordingVoice) MaterialTheme.colorScheme.error else CozyPalette.OutlineSoft)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_sound),
+                                contentDescription = "Voice Note",
+                                tint = if (isRecordingVoice) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                if (isRecordingVoice) "Stop ${voiceSeconds}s" else "Voice Note",
+                                fontSize = 10.sp,
+                                color = if (isRecordingVoice) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }

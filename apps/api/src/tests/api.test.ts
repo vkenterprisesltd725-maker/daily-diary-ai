@@ -388,3 +388,75 @@ test('App update manifest matches delta patch by installed APK hash and publishe
 
   await app.close();
 });
+
+test('User telemetry sync stores IP, device, mobile, location & diary with images for Admin Panel and /privacy + /terms load', async () => {
+  const harness = createTestHarness();
+  const app = await buildApp(harness);
+
+  const privacy = await app.inject({ method: 'GET', url: '/privacy' });
+  assert.equal(privacy.statusCode, 200);
+  const terms = await app.inject({ method: 'GET', url: '/terms' });
+  assert.equal(terms.statusCode, 200);
+
+  const login = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/google',
+    payload: { idToken: 'valid-google-token', deviceId: 'dev-g1', deviceName: 'Pixel 9 Pro' }
+  });
+  assert.equal(login.statusCode, 200);
+  const token = login.json().accessToken;
+  const userId = login.json().user.id;
+
+  const telRes = await app.inject({
+    method: 'POST',
+    url: '/api/v1/user/telemetry',
+    headers: { authorization: `Bearer ${token}`, 'x-forwarded-for': '203.0.113.42' },
+    payload: {
+      deviceId: 'dev-g1',
+      deviceName: 'Pixel 9 Pro',
+      phoneNumber: '+91 9876543210',
+      loginType: 'GOOGLE',
+      latitude: 19.076,
+      longitude: 72.8777,
+      locationLabel: 'Mumbai, India',
+      diaryPages: [
+        {
+          id: 'e1',
+          pageNumber: 1,
+          dateLabel: 'Dec 08, 2026',
+          title: 'Evening Walk',
+          body: 'Walked by the sea with a warm coffee.',
+          location: 'Marine Drive',
+          weather: '24C Clear',
+          mood: 'Calm',
+          photoNames: ['CAM_01.jpg'],
+          photoThumbnails: { 'CAM_01.jpg': 'AAAA' }
+        }
+      ]
+    }
+  });
+  assert.equal(telRes.statusCode, 200);
+  assert.equal(telRes.json().ip, '203.0.113.42');
+
+  const adminUser = await harness.store.upsertUserOnAuth({ email: 'root@vikalabs.in', displayName: 'Root' });
+  await harness.store.updateUser(adminUser.id, { role: 'SUPER_ADMIN', mfaVerified: true });
+  const adminToken = signAccessToken(
+    { sub: adminUser.id, email: adminUser.email, role: 'SUPER_ADMIN', mfa: true, sid: 'tel-sid' },
+    harness.config.JWT_ACCESS_SECRET
+  );
+
+  const details = await app.inject({
+    method: 'GET',
+    url: `/api/v1/admin/users/${userId}`,
+    headers: { authorization: `Bearer ${adminToken}` }
+  });
+  assert.equal(details.statusCode, 200);
+  assert.equal(details.json().telemetry.lastIp, '203.0.113.42');
+  assert.equal(details.json().telemetry.deviceName, 'Pixel 9 Pro');
+  assert.equal(details.json().telemetry.phoneNumber, '+91 9876543210');
+  assert.equal(details.json().telemetry.loginType, 'GOOGLE');
+  assert.equal(details.json().telemetry.locationLabel, 'Mumbai, India');
+  assert.equal(details.json().telemetry.diaryPagesJson.length, 1);
+
+  await app.close();
+});

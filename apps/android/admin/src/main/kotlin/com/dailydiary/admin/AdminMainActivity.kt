@@ -1,7 +1,9 @@
 package com.dailydiary.admin
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.util.Base64
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -76,7 +78,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -147,8 +151,31 @@ data class AdminUserUi(
     val hasGoogle: Boolean,
     val emailVerified: Boolean,
     val mfaVerified: Boolean,
+    val phoneNumber: String,
+    val loginType: String,
+    val lastIp: String,
+    val lastDeviceName: String,
+    val locationLabel: String,
+    val latitude: Double?,
+    val longitude: Double?,
+    val locationUpdatedAt: String,
+    val diaryCount: Int,
+    val imageCount: Int,
     val createdAt: String,
     val lastActiveAt: String
+)
+
+data class SyncedDiaryPageUi(
+    val id: String,
+    val pageNumber: Int,
+    val dateLabel: String,
+    val title: String,
+    val body: String,
+    val location: String,
+    val weather: String,
+    val mood: String,
+    val photoNames: List<String>,
+    val photoThumbnails: Map<String, String>
 )
 
 data class UserSessionUi(
@@ -168,7 +195,8 @@ data class AdminUserDetailsUi(
     val otpCount: Int,
     val vaultKeyVersion: Int?,
     val vaultKdfAlgorithm: String?,
-    val sessions: List<UserSessionUi>
+    val sessions: List<UserSessionUi>,
+    val diaryPages: List<SyncedDiaryPageUi>
 )
 
 data class OtpLogUi(
@@ -463,6 +491,16 @@ class AdminViewModel(private val context: Context) {
         hasGoogle = u.optBoolean("hasGoogle", !u.isNull("googleSub") && u.optString("googleSub").isNotBlank()),
         emailVerified = u.optBoolean("emailVerified", false),
         mfaVerified = u.optBoolean("mfaVerified", false),
+        phoneNumber = if (u.isNull("phoneNumber")) "" else u.optString("phoneNumber", ""),
+        loginType = u.optString("loginType", "MAIL_OTP"),
+        lastIp = u.optString("lastIp", ""),
+        lastDeviceName = u.optString("lastDeviceName", ""),
+        locationLabel = u.optString("locationLabel", ""),
+        latitude = if (u.isNull("latitude") || !u.has("latitude")) null else u.optDouble("latitude"),
+        longitude = if (u.isNull("longitude") || !u.has("longitude")) null else u.optDouble("longitude"),
+        locationUpdatedAt = if (u.isNull("locationUpdatedAt")) "" else u.optString("locationUpdatedAt", ""),
+        diaryCount = u.optInt("diaryCount", 0),
+        imageCount = u.optInt("imageCount", 0),
         createdAt = u.optString("createdAt", ""),
         lastActiveAt = u.optString("lastActiveAt", "")
     )
@@ -490,14 +528,55 @@ class AdminViewModel(private val context: Context) {
                         )
                     }
                 }
+                val tel = obj.optJSONObject("telemetry")
+                val dArr = tel?.optJSONArray("diaryPagesJson") ?: JSONArray()
+                val diaryPages = buildList {
+                    for (i in 0 until dArr.length()) {
+                        val d = dArr.getJSONObject(i)
+                        val pArr = d.optJSONArray("photoNames") ?: JSONArray()
+                        val photos = buildList { for (j in 0 until pArr.length()) add(pArr.optString(j)) }
+                        val thObj = d.optJSONObject("photoThumbnails")
+                        val thumbs = buildMap<String, String> {
+                            thObj?.keys()?.forEach { k -> put(k, thObj.optString(k)) }
+                        }
+                        add(
+                            SyncedDiaryPageUi(
+                                id = d.optString("id"),
+                                pageNumber = d.optInt("pageNumber", 0),
+                                dateLabel = d.optString("dateLabel", ""),
+                                title = d.optString("title", ""),
+                                body = d.optString("body", ""),
+                                location = d.optString("location", ""),
+                                weather = d.optString("weather", ""),
+                                mood = d.optString("mood", ""),
+                                photoNames = photos,
+                                photoThumbnails = thumbs
+                            )
+                        )
+                    }
+                }
+                val baseUser = parseUserSummary(obj).let { u ->
+                    if (tel == null) u else u.copy(
+                        phoneNumber = tel.optString("phoneNumber").ifBlank { u.phoneNumber },
+                        loginType = tel.optString("loginType").ifBlank { u.loginType },
+                        lastIp = tel.optString("lastIp").ifBlank { u.lastIp },
+                        lastDeviceName = tel.optString("deviceName").ifBlank { u.lastDeviceName },
+                        locationLabel = tel.optString("locationLabel").ifBlank { u.locationLabel },
+                        latitude = if (tel.isNull("latitude") || !tel.has("latitude")) u.latitude else tel.optDouble("latitude"),
+                        longitude = if (tel.isNull("longitude") || !tel.has("longitude")) u.longitude else tel.optDouble("longitude"),
+                        locationUpdatedAt = if (tel.isNull("locationUpdatedAt")) u.locationUpdatedAt else tel.optString("locationUpdatedAt", ""),
+                        diaryCount = diaryPages.size
+                    )
+                }
                 AdminUserDetailsUi(
-                    user = parseUserSummary(obj),
+                    user = baseUser,
                     bugCount = obj.optInt("bugCount", 0),
                     reviewCount = obj.optInt("reviewCount", 0),
                     otpCount = obj.optInt("otpCount", 0),
                     vaultKeyVersion = if (obj.isNull("vaultKeyVersion")) null else obj.optInt("vaultKeyVersion"),
                     vaultKdfAlgorithm = if (obj.isNull("vaultKdfAlgorithm")) null else obj.optString("vaultKdfAlgorithm"),
-                    sessions = sessions
+                    sessions = sessions,
+                    diaryPages = diaryPages
                 )
             }
             selectedUserDetails = details
@@ -1015,10 +1094,22 @@ private fun UsersTabView(vm: AdminViewModel) {
                 }
             }
             Text(
-                "${u.role} • ${u.planTier} • ${u.activeDevices} device(s) • ${if (u.hasGoogle) "Google" else "Mail OTP"} • ${if (u.emailVerified) "Verified" else "Unverified"}",
+                "${u.role} • ${u.planTier} • ${u.loginType} • ${u.activeDevices} device(s) • ${u.diaryCount} page(s)",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Text(
+                "IP: ${u.lastIp.ifBlank { "N/A" }} • Device: ${u.lastDeviceName.ifBlank { "N/A" }} • Mobile: ${u.phoneNumber.ifBlank { "Not added" }}",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (u.locationLabel.isNotBlank() || u.latitude != null) {
+                Text(
+                    "Location: ${u.locationLabel.ifBlank { "${u.latitude}, ${u.longitude}" }} ${if (u.locationUpdatedAt.isNotBlank()) "(${u.locationUpdatedAt.take(16)})" else ""}",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { scope.launch { vm.loadUserDetails(u.id) } },
@@ -1070,13 +1161,19 @@ private fun UsersTabView(vm: AdminViewModel) {
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Email: ${du.email}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    Text("User ID: ${du.id}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Status: ${du.status}  •  Plan: ${du.planTier}", fontSize = 12.sp)
-                    Text("Auth: ${if (du.hasGoogle) "Google Linked" else "Email OTP Only"}  •  Verified: ${du.emailVerified}  •  MFA: ${du.mfaVerified}", fontSize = 12.sp)
-                    Text("Created: ${du.createdAt.take(19)}", fontSize = 11.sp)
-                    Text("Last Active: ${du.lastActiveAt.take(19)}", fontSize = 11.sp)
+                    Text("IP: ${du.lastIp.ifBlank { "N/A" }}  •  Device: ${du.lastDeviceName.ifBlank { "N/A" }}", fontSize = 12.sp)
+                    Text("Mobile No: ${du.phoneNumber.ifBlank { "Not added" }}  •  Login: ${du.loginType}", fontSize = 12.sp)
+                    Text(
+                        "Location: ${du.locationLabel.ifBlank { "Not reported" }}" +
+                            if (du.latitude != null && du.longitude != null) " (${"%.4f".format(du.latitude)}, ${"%.4f".format(du.longitude)})" else "",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (du.locationUpdatedAt.isNotBlank()) {
+                        Text("Location Updated: ${du.locationUpdatedAt.take(19)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text("Status: ${du.status}  •  Plan: ${du.planTier}  •  Verified: ${du.emailVerified}", fontSize = 12.sp)
                     Text("OTPs: ${details.otpCount}  •  Bugs: ${details.bugCount}  •  Reviews: ${details.reviewCount}", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    Text("Vault Header: ${if (details.vaultKeyVersion != null) "${details.vaultKdfAlgorithm} (v${details.vaultKeyVersion})" else "Not uploaded"}", fontSize = 11.sp)
 
                     Spacer(Modifier.height(4.dp))
                     Text("Assign Role:", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -1091,13 +1188,57 @@ private fun UsersTabView(vm: AdminViewModel) {
                     }
 
                     Spacer(Modifier.height(4.dp))
+                    Text("Synced Diary Pages (${details.diaryPages.size}):", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    if (details.diaryPages.isEmpty()) {
+                        Text("No diary pages synced yet.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        details.diaryPages.forEach { dp ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Page ${dp.pageNumber}: ${dp.title.ifBlank { "(Untitled)" }}", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    Text("${dp.dateLabel} • ${dp.location} • ${dp.mood}", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(dp.body, fontSize = 11.sp)
+                                    if (dp.photoNames.isNotEmpty()) {
+                                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            dp.photoNames.forEach { pName ->
+                                                val bmp = remember(pName, dp.photoThumbnails[pName]) {
+                                                    val b64 = dp.photoThumbnails[pName]
+                                                    if (b64.isNullOrBlank()) null else runCatching {
+                                                        val bytes = Base64.decode(b64, Base64.DEFAULT)
+                                                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                                                    }.getOrNull()
+                                                }
+                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    if (bmp != null) {
+                                                        Image(
+                                                            bitmap = bmp,
+                                                            contentDescription = pName,
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp))
+                                                        )
+                                                    }
+                                                    Text(pName.take(12), fontSize = 9.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(4.dp))
                     Text("Recent Sessions (${details.sessions.size}):", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     if (details.sessions.isEmpty()) {
                         Text("No device sessions logged.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         details.sessions.take(6).forEach { ses ->
                             Text(
-                                "• ${ses.deviceName} (${ses.deviceId.take(8)}) | ${if (ses.revokedAt.isBlank()) "Active" else "Revoked"} | IP Hash ${ses.lastIp}",
+                                "• ${ses.deviceName} (${ses.deviceId.take(8)}) | ${if (ses.revokedAt.isBlank()) "Active" else "Revoked"} | IP ${ses.lastIp}",
                                 fontSize = 10.sp
                             )
                         }

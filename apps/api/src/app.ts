@@ -81,9 +81,18 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     }
   }
 
-  async function issueSessionTokens(userId: string, deviceId: string, deviceName: string, ip: string) {
+  function extractClientIp(req: FastifyRequest): string {
+    const cf = req.headers['cf-connecting-ip'];
+    if (typeof cf === 'string' && cf.trim()) return cf.trim();
+    const xff = req.headers['x-forwarded-for'];
+    if (typeof xff === 'string' && xff.trim()) return xff.split(',')[0].trim();
+    return req.ip;
+  }
+
+  async function issueSessionTokens(userId: string, deviceId: string, deviceName: string, ip: string, loginType?: string) {
     const user = await store.findUserById(userId);
     if (!user) throw new Error('User not found');
+    const resolvedLogin = loginType ?? user.loginType ?? (user.googleSub ? 'GOOGLE' : 'MAIL_OTP');
     const refreshToken = generateOpaqueToken(32);
     const expiresAt = new Date(Date.now() + REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000);
     const session = await store.createSession({
@@ -91,8 +100,15 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       deviceId,
       deviceName,
       refreshTokenHash: sha256Hex(refreshToken),
-      lastIp: maskAndHashIp(ip, config.OTP_HMAC_PEPPER),
+      lastIp: ip,
       expiresAt
+    });
+    await store.upsertUserTelemetry(user.id, {
+      lastIp: ip,
+      deviceId,
+      deviceName,
+      loginType: resolvedLogin,
+      phoneNumber: user.phoneNumber ?? undefined
     });
     const accessToken = signAccessToken(
       { sub: user.id, email: user.email, role: user.role, mfa: user.mfaVerified, sid: session.id },
@@ -101,6 +117,19 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     );
     return { accessToken, refreshToken, expiresInSeconds: 900, user };
   }
+
+  // Public Legal Pages for Google OAuth Consent Screen Branding (vikalabs.in domain)
+  app.get('/privacy', async (_req, reply) => {
+    reply.type('text/html; charset=utf-8').send(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Daily Diary AI — Privacy Policy | VikaLabs</title><style>body{font-family:system-ui,sans-serif;max-width:740px;margin:48px auto;padding:0 20px;line-height:1.6;color:#2b2320;background:#fbf7f4}h1{color:#4e2a1e}</style></head><body><h1>Daily Diary AI — Privacy Policy</h1><p><strong>Developer:</strong> VikaLabs (<a href="mailto:vkenterprisesltd725@gmail.com">vkenterprisesltd725@gmail.com</a>)</p><p>Daily Diary AI provides offline AI journaling, account authentication via Google Sign-In or Mail OTP, device session security telemetry, optional location tagging, and encrypted cloud sync. Users control Camera, Microphone, Storage, Location, and Notification permissions directly in Android settings.</p><p>Contact <a href="mailto:vkenterprisesltd725@gmail.com">vkenterprisesltd725@gmail.com</a> for account or data requests.</p></body></html>`
+    );
+  });
+
+  app.get('/terms', async (_req, reply) => {
+    reply.type('text/html; charset=utf-8').send(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Daily Diary AI — Terms of Service | VikaLabs</title><style>body{font-family:system-ui,sans-serif;max-width:740px;margin:48px auto;padding:0 20px;line-height:1.6;color:#2b2320;background:#fbf7f4}h1{color:#4e2a1e}</style></head><body><h1>Daily Diary AI — Terms of Service</h1><p><strong>Developer:</strong> VikaLabs (<a href="mailto:vkenterprisesltd725@gmail.com">vkenterprisesltd725@gmail.com</a>)</p><p>By signing in to Daily Diary AI you agree to responsible personal use of the Android journal, calendar, and offline Gemma AI tools. App updates may be delivered via delta patches or in-app OTA packages.</p></body></html>`
+    );
+  });
 
   // Healthcheck
   app.get('/healthz', async (_req, reply) => {
@@ -254,12 +283,12 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       attempts: cached.attempts + 1
     });
 
-    const user = await store.upsertUserOnAuth({ email });
+    const user = await store.upsertUserOnAuth({ email, loginType: 'MAIL_OTP' });
     if (user.status === 'SUSPENDED') {
       return reply.code(403).send({ error: 'ACCOUNT_SUSPENDED', message: 'User account is suspended' });
     }
 
-    const tokens = await issueSessionTokens(user.id, body.data.deviceId, body.data.deviceName, req.ip);
+    const tokens = await issueSessionTokens(user.id, body.data.deviceId, body.data.deviceName, extractClientIp(req), 'MAIL_OTP');
     return {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
@@ -299,13 +328,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     const user = await store.upsertUserOnAuth({
       email: verified.email,
       googleSub: verified.sub,
-      displayName: verified.name
+      displayName: verified.name,
+      loginType: 'GOOGLE'
     });
     if (user.status === 'SUSPENDED') {
       return reply.code(403).send({ error: 'ACCOUNT_SUSPENDED', message: 'User account is suspended' });
     }
 
-    const tokens = await issueSessionTokens(user.id, body.data.deviceId, body.data.deviceName, req.ip);
+    const tokens = await issueSessionTokens(user.id, body.data.deviceId, body.data.deviceName, extractClientIp(req), 'GOOGLE');
     return {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
@@ -531,15 +561,89 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     };
   });
 
+  // === USER TELEMETRY, HOURLY DEVICE LOCATION, MOBILE NO & SYNCED DIARY PAGES ===
+  app.post('/api/v1/user/telemetry', { preHandler: requireAuth }, async (req, reply) => {
+    const body = z
+      .object({
+        deviceId: z.string().max(128).optional(),
+        deviceName: z.string().max(128).optional(),
+        phoneNumber: z.string().max(32).optional(),
+        displayName: z.string().max(80).optional(),
+        loginType: z.string().max(32).optional(),
+        latitude: z.number().min(-90).max(90).optional(),
+        longitude: z.number().min(-180).max(180).optional(),
+        locationLabel: z.string().max(160).optional(),
+        diaryPages: z
+          .array(
+            z.object({
+              id: z.string().max(64),
+              pageNumber: z.number().int().nonnegative(),
+              dateLabel: z.string().max(80),
+              title: z.string().max(200),
+              body: z.string().max(8000),
+              location: z.string().max(160),
+              weather: z.string().max(64),
+              mood: z.string().max(64),
+              photoNames: z.array(z.string().max(120)).max(20),
+              photoThumbnails: z.record(z.string().max(180000)).optional()
+            })
+          )
+          .max(40)
+          .optional()
+      })
+      .safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR' });
+
+    const clientIp = extractClientIp(req);
+    const hasCoords = body.data.latitude !== undefined || body.data.longitude !== undefined || Boolean(body.data.locationLabel);
+    const userPatch: Record<string, unknown> = { lastActiveAt: new Date() };
+    if (body.data.phoneNumber !== undefined) userPatch.phoneNumber = body.data.phoneNumber.trim() || null;
+    if (body.data.displayName?.trim()) userPatch.displayName = body.data.displayName.trim();
+    if (body.data.loginType?.trim()) userPatch.loginType = body.data.loginType.trim();
+
+    await store.updateUser(req.authUser!.sub, userPatch);
+    const saved = await store.upsertUserTelemetry(req.authUser!.sub, {
+      lastIp: clientIp,
+      deviceId: body.data.deviceId,
+      deviceName: body.data.deviceName,
+      phoneNumber: body.data.phoneNumber,
+      loginType: body.data.loginType,
+      latitude: body.data.latitude,
+      longitude: body.data.longitude,
+      locationLabel: body.data.locationLabel,
+      locationUpdatedAt: hasCoords ? new Date() : undefined,
+      diaryPagesJson: body.data.diaryPages
+    });
+    return { ok: true, ip: saved.lastIp, updatedAt: saved.updatedAt };
+  });
+
   app.get('/api/v1/admin/users', { preHandler: requireAdmin }, async (req) => {
     const q = (req.query as { q?: string }).q;
     const users = await store.listUsers(q);
     return Promise.all(
-      users.map(async (u) => ({
-        ...u,
-        hasGoogle: Boolean(u.googleSub),
-        activeDevices: await store.countActiveSessionsByUser(u.id)
-      }))
+      users.map(async (u) => {
+        const [activeDevices, telemetry] = await Promise.all([
+          store.countActiveSessionsByUser(u.id),
+          store.getUserTelemetry(u.id)
+        ]);
+        const diaryPages = telemetry?.diaryPagesJson ?? [];
+        const imageCount = diaryPages.reduce((sum, p) => sum + (p.photoNames?.length ?? 0), 0);
+        return {
+          ...u,
+          hasGoogle: Boolean(u.googleSub),
+          activeDevices,
+          lastIp: telemetry?.lastIp || '',
+          lastDeviceName: telemetry?.deviceName || '',
+          phoneNumber: u.phoneNumber || telemetry?.phoneNumber || '',
+          loginType: telemetry?.loginType || u.loginType || (u.googleSub ? 'GOOGLE' : 'MAIL_OTP'),
+          locationLabel: telemetry?.locationLabel || '',
+          latitude: telemetry?.latitude ?? null,
+          longitude: telemetry?.longitude ?? null,
+          locationUpdatedAt: telemetry?.locationUpdatedAt ?? null,
+          diaryCount: diaryPages.length,
+          imageCount
+        };
+      })
     );
   });
 

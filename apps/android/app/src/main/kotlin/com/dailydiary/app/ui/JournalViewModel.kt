@@ -1,9 +1,12 @@
 package com.dailydiary.app.ui
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Base64
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,13 +22,17 @@ import com.dailydiary.app.audio.CozySoundPlayer
 import com.dailydiary.app.crypto.VaultCryptoEngine
 import com.dailydiary.app.data.drive.GDriveSyncWorker
 import com.dailydiary.app.data.network.BackendApiClient
+import com.dailydiary.app.data.telemetry.LocationTelemetryWorker
 import com.dailydiary.app.notifications.ReminderScheduler
 import com.dailydiary.app.theme.JournalThemePreset
 import com.dailydiary.app.update.AppUpdater
 import com.dailydiary.app.update.UpdateOutcome
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
@@ -41,7 +48,8 @@ data class DiaryPageUi(
     val body: String,
     val pinned: Boolean,
     val peopleIds: List<String>,
-    val photoNames: List<String>
+    val photoNames: List<String>,
+    val photoThumbnails: Map<String, String> = emptyMap()
 )
 
 data class PersonUi(
@@ -134,7 +142,8 @@ class JournalViewModel(
     var userEmail by mutableStateOf(prefs.getString("user_email", "") ?: "")
     var displayName by mutableStateOf(prefs.getString("display_name", "Journal Author") ?: "Journal Author")
     var tagline by mutableStateOf(prefs.getString("tagline", "Mindful journaling & daily intention") ?: "Mindful journaling & daily intention")
-    var phone by mutableStateOf(prefs.getString("phone", "+91 98765 43210") ?: "+91 98765 43210")
+    var phone by mutableStateOf(prefs.getString("phone", "") ?: "")
+    var loginType by mutableStateOf(prefs.getString("login_type", "MAIL_OTP") ?: "MAIL_OTP")
 
     var statusMessage by mutableStateOf<String?>(null)
     var authBusy by mutableStateOf(false)
@@ -169,8 +178,96 @@ class JournalViewModel(
         )
     )
 
-    var entries by mutableStateOf(
+    var entries by mutableStateOf(loadSavedEntries())
+
+    var todos by mutableStateOf(
         listOf(
+            TodoUi("t1", "Finalize manuscript draft for Chapter 4", "High", "Due Today, 5:00 PM", false),
+            TodoUi("t2", "Review Cozy Paper Liquid Glass layout", "Med", "Today", false),
+            TodoUi("t3", "Morning meditation & journaling session", "Low", "Done", true)
+        )
+    )
+
+    var weeklyHabits by mutableStateOf(
+        listOf(
+            WeeklyHabitUi("w1", "Daily Diary Entry", listOf("✓", "✓", "✓", "✓", "✓", "✓", "·")),
+            WeeklyHabitUi("w2", "Morning Workout", listOf("✓", "✓", "✗", "✓", "✓", "◐", "·")),
+            WeeklyHabitUi("w3", "OCI & App Build", listOf("·", "✓", "✓", "✓", "◐", "✓", "·"))
+        )
+    )
+
+    var events by mutableStateOf(loadSavedEvents())
+
+    var birthdays by mutableStateOf(loadSavedBirthdays())
+
+    init {
+        apiClient.accessToken = prefs.getString("access_token", null)
+        prefs.edit()
+            .putString("device_id", deviceId)
+            .putString("device_name", deviceName)
+            .apply()
+        persistEntries(entries)
+        AppUpdater.loadCachedOtaFestivals(appCtx)
+        autoSyncAndPrepareUpdates(manual = false)
+        if (isSignedIn && apiClient.accessToken != null) {
+            LocationTelemetryWorker.schedule(appCtx)
+            syncTelemetryNow()
+        }
+    }
+
+    private fun loadSavedEntries(): List<DiaryPageUi> {
+        val raw = prefs.getString("diary_pages_json", null)
+        if (!raw.isNullOrBlank()) {
+            val arr = runCatching { JSONArray(raw) }.getOrNull()
+            if (arr != null && arr.length() > 0) {
+                return buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val photosArr = o.optJSONArray("photoNames") ?: JSONArray()
+                        val photoNames = buildList {
+                            for (p in 0 until photosArr.length()) {
+                                val s = photosArr.optString(p)
+                                if (s.isNotBlank()) add(s)
+                            }
+                        }
+                        val thumbsObj = o.optJSONObject("photoThumbnails")
+                        val thumbMap = mutableMapOf<String, String>()
+                        if (thumbsObj != null) {
+                            val keys = thumbsObj.keys()
+                            while (keys.hasNext()) {
+                                val k = keys.next()
+                                val v = thumbsObj.optString(k)
+                                if (v.isNotBlank()) thumbMap[k] = v
+                            }
+                        }
+                        val peopleArr = o.optJSONArray("peopleIds") ?: JSONArray()
+                        val peopleIds = buildList {
+                            for (p in 0 until peopleArr.length()) {
+                                val s = peopleArr.optString(p)
+                                if (s.isNotBlank()) add(s)
+                            }
+                        }
+                        add(
+                            DiaryPageUi(
+                                id = o.optString("id", "e$i"),
+                                pageNumber = o.optInt("pageNumber", i + 1),
+                                dateLabel = o.optString("dateLabel", "Today"),
+                                weather = o.optString("weather", "24°C Clear"),
+                                mood = o.optString("mood", "Calm"),
+                                location = o.optString("location", "Home Desk"),
+                                title = o.optString("title", "Journal Entry"),
+                                body = o.optString("body", ""),
+                                pinned = o.optBoolean("pinned", false),
+                                peopleIds = peopleIds,
+                                photoNames = photoNames,
+                                photoThumbnails = thumbMap
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return listOf(
             DiaryPageUi(
                 id = "e42",
                 pageNumber = 42,
@@ -198,32 +295,106 @@ class JournalViewModel(
                 photoNames = listOf("Marine_Drive_Dusk.enc")
             )
         )
-    )
+    }
 
-    var todos by mutableStateOf(
-        listOf(
-            TodoUi("t1", "Finalize manuscript draft for Chapter 4", "High", "Due Today, 5:00 PM", false),
-            TodoUi("t2", "Review Cozy Paper Liquid Glass layout", "Med", "Today", false),
-            TodoUi("t3", "Morning meditation & journaling session", "Low", "Done", true)
-        )
-    )
+    fun persistEntries(list: List<DiaryPageUi> = entries) {
+        val arr = JSONArray()
+        list.forEach { e ->
+            val photosArr = JSONArray().apply { e.photoNames.forEach { put(it) } }
+            val peopleArr = JSONArray().apply { e.peopleIds.forEach { put(it) } }
+            val thumbsObj = JSONObject()
+            e.photoThumbnails.forEach { (k, v) -> thumbsObj.put(k, v) }
+            arr.put(
+                JSONObject()
+                    .put("id", e.id)
+                    .put("pageNumber", e.pageNumber)
+                    .put("dateLabel", e.dateLabel)
+                    .put("weather", e.weather)
+                    .put("mood", e.mood)
+                    .put("location", e.location)
+                    .put("title", e.title)
+                    .put("body", e.body)
+                    .put("pinned", e.pinned)
+                    .put("peopleIds", peopleArr)
+                    .put("photoNames", photosArr)
+                    .put("photoThumbnails", thumbsObj)
+            )
+        }
+        prefs.edit().putString("diary_pages_json", arr.toString()).apply()
+    }
 
-    var weeklyHabits by mutableStateOf(
-        listOf(
-            WeeklyHabitUi("w1", "Daily Diary Entry", listOf("✓", "✓", "✓", "✓", "✓", "✓", "·")),
-            WeeklyHabitUi("w2", "Morning Workout", listOf("✓", "✓", "✗", "✓", "✓", "◐", "·")),
-            WeeklyHabitUi("w3", "OCI & App Build", listOf("·", "✓", "✓", "✓", "◐", "✓", "·"))
-        )
-    )
+    fun updateDiaryPage(pageId: String, transform: (DiaryPageUi) -> DiaryPageUi) {
+        val next = entries.map { if (it.id == pageId) transform(it) else it }
+        entries = next
+        persistEntries(next)
+    }
 
-    var events by mutableStateOf(loadSavedEvents())
+    fun attachPhotoFromUri(pageId: String, uri: Uri, sourcePrefix: String) {
+        viewModelScope.launch {
+            val encodedThumb = withContext(Dispatchers.IO) {
+                encodeCompressedJpegBase64(appCtx, uri)
+            }
+            val rawName = uri.lastPathSegment?.substringAfterLast('/')?.replace(Regex("[^A-Za-z0-9._-]"), "")?.takeLast(14).orEmpty()
+            val photoTag = if (rawName.isNotBlank()) "${sourcePrefix}_${rawName}" else "${sourcePrefix}_${System.currentTimeMillis()}.jpg"
+            updateDiaryPage(pageId) { page ->
+                val nextNames = (page.photoNames + photoTag).distinct()
+                val nextThumbs = if (!encodedThumb.isNullOrBlank()) {
+                    page.photoThumbnails + (photoTag to encodedThumb)
+                } else {
+                    page.photoThumbnails
+                }
+                page.copy(photoNames = nextNames, photoThumbnails = nextThumbs)
+            }
+            soundPlayer.playVaultUnlock()
+            statusMessage = "Encrypted & attached $photoTag"
+            syncTelemetryNow()
+        }
+    }
 
-    var birthdays by mutableStateOf(loadSavedBirthdays())
+    fun appendVoiceNote(pageId: String, label: String, durationSeconds: Int) {
+        soundPlayer.playVaultUnlock()
+        updateDiaryPage(pageId) { page ->
+            val snippet = "\n[Voice Note (${durationSeconds}s): $label]"
+            page.copy(body = (page.body.trimEnd() + snippet).trimStart())
+        }
+        statusMessage = "Attached voice note ($durationSeconds s)"
+        syncTelemetryNow()
+    }
 
-    init {
-        apiClient.accessToken = prefs.getString("access_token", null)
-        AppUpdater.loadCachedOtaFestivals(appCtx)
-        autoSyncAndPrepareUpdates(manual = false)
+    private fun encodeCompressedJpegBase64(context: Context, uri: Uri): String? {
+        return runCatching {
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, boundsOpts)
+            }
+            var sample = 1
+            val maxDim = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
+            while (maxDim / sample > 960) sample *= 2
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bmp = context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, decodeOpts)
+            } ?: return@runCatching null
+            val scale = minOf(1f, 720f / maxOf(bmp.width, bmp.height).toFloat())
+            val finalBmp = if (scale < 1f) {
+                Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true)
+            } else bmp
+            val baos = ByteArrayOutputStream()
+            finalBmp.compress(Bitmap.CompressFormat.JPEG, 68, baos)
+            if (finalBmp !== bmp) bmp.recycle()
+            finalBmp.recycle()
+            Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        }.getOrNull()
+    }
+
+    fun scheduleHourlyLocationTelemetry() {
+        LocationTelemetryWorker.schedule(appCtx)
+    }
+
+    fun syncTelemetryNow() {
+        if (apiClient.accessToken.isNullOrBlank()) return
+        viewModelScope.launch {
+            LocationTelemetryWorker.syncNow(appCtx)
+        }
     }
 
     private fun loadSavedEvents(): List<EventUi> {
@@ -484,6 +655,10 @@ class JournalViewModel(
         }
     }
 
+    fun checkUpdatesAndDownload() {
+        autoSyncAndPrepareUpdates(manual = true)
+    }
+
     fun installReadyUpdate() {
         val ready = readyUpdateOutcome ?: return
         soundPlayer.playVaultUnlock()
@@ -497,10 +672,14 @@ class JournalViewModel(
             val res = apiClient.signInWithGoogle(idToken, deviceId, deviceName)
             authBusy = false
             res.onSuccess { json ->
+                loginType = "GOOGLE"
+                prefs.edit().putString("login_type", "GOOGLE").apply()
                 applyAuthResponse(json)
                 soundPlayer.playVaultUnlock()
                 gate = if (prefs.getBoolean("vault_ready", false)) AppGate.MAIN else AppGate.VAULT_SETUP
                 statusMessage = "Signed in with Google ($userEmail)"
+                scheduleHourlyLocationTelemetry()
+                syncTelemetryNow()
             }.onFailure { err ->
                 authError = "Google backend verification failed: ${err.message}"
                 statusMessage = authError
@@ -535,10 +714,14 @@ class JournalViewModel(
             val res = apiClient.verifyMailOtp(email.trim(), otp.trim(), deviceId, deviceName)
             authBusy = false
             res.onSuccess { json ->
+                loginType = "MAIL_OTP"
+                prefs.edit().putString("login_type", "MAIL_OTP").apply()
                 applyAuthResponse(json)
                 soundPlayer.playVaultUnlock()
                 gate = if (prefs.getBoolean("vault_ready", false)) AppGate.MAIN else AppGate.VAULT_SETUP
                 statusMessage = "Verified & signed in ($userEmail)"
+                scheduleHourlyLocationTelemetry()
+                syncTelemetryNow()
             }.onFailure { err ->
                 authError = "OTP verification failed: ${err.message}"
             }
@@ -548,9 +731,11 @@ class JournalViewModel(
     fun continueLocalOfflineMode() {
         soundPlayer.playPaperClick()
         if (userEmail.isBlank()) userEmail = "local.author@dailydiary.app"
+        loginType = "LOCAL"
         isSignedIn = true
         prefs.edit()
             .putBoolean("signed_in", true)
+            .putString("login_type", "LOCAL")
             .putString("user_email", userEmail)
             .apply()
         gate = if (prefs.getBoolean("vault_ready", false)) AppGate.MAIN else AppGate.VAULT_SETUP
@@ -629,6 +814,7 @@ class JournalViewModel(
             .apply()
         profileSubView = ProfileSubView.HOME
         statusMessage = "Profile updated"
+        syncTelemetryNow()
     }
 
     fun setupVaultWithPassphrase(passphrase: String, customPin: String) {
@@ -708,7 +894,7 @@ class JournalViewModel(
         val cur = entries.getOrNull(currentPageIndex)
         if (clean.isBlank() || cur == null) return
         soundPlayer.playVaultUnlock()
-        entries = entries.map { entry ->
+        val nextEntries = entries.map { entry ->
             if (entry.id == cur.id) {
                 val nextBody = if (replace || entry.body.isBlank()) clean else "${entry.body.trimEnd()}\n\n$clean"
                 entry.copy(body = nextBody)
@@ -716,7 +902,10 @@ class JournalViewModel(
                 entry
             }
         }
+        entries = nextEntries
+        persistEntries(nextEntries)
         statusMessage = if (replace) "Applied AI rewrite to page" else "Appended AI note to page"
+        syncTelemetryNow()
     }
 
     fun importGemmaModel(uri: Uri) {

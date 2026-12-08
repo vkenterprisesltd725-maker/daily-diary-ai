@@ -289,26 +289,30 @@ private fun AppSettingsView(vm: JournalViewModel) {
         }
     }
 
-    // Card 3: Smart Auto-Update & OTA Sync
+    // Card 3: Smart Auto-Update & Manual Download
     LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(painter = painterResource(R.drawable.ic_cloud), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("Auto App Updates (Smart Delta)", style = MaterialTheme.typography.titleMedium)
+                Text("App Updates & Smart Delta", style = MaterialTheme.typography.titleMedium)
                 Text(vm.updateStatusLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (vm.updateBanner.isNotBlank()) {
+                    Text(vm.updateBanner, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = { vm.soundPlayer.playPaperClick(); vm.autoSyncAndPrepareUpdates(manual = true) },
+            Button(
+                onClick = { vm.soundPlayer.playPaperClick(); vm.checkUpdatesAndDownload() },
                 enabled = !vm.updateCheckBusy,
-                shape = RoundedCornerShape(50)
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.weight(1f)
             ) {
-                Text(if (vm.updateCheckBusy) "Checking..." else "Check Now", fontSize = 12.sp)
+                Text(if (vm.updateCheckBusy) "Checking & Downloading..." else "Check for Updates & Download", fontSize = 12.sp)
             }
             vm.readyUpdateOutcome?.let { ready ->
-                Button(
+                OutlinedButton(
                     onClick = { vm.installReadyUpdate() },
                     shape = RoundedCornerShape(50)
                 ) {

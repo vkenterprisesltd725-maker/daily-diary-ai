@@ -1,9 +1,16 @@
 package com.dailydiary.app.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricPrompt
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -106,6 +113,39 @@ class MainActivity : FragmentActivity() {
                             onBiometricRequest = { triggerBiometricPrompt(vm) }
                         )
                         AppGate.MAIN -> {
+                            val actContext = LocalContext.current
+                            val permissionLauncher = rememberLauncherForActivityResult(
+                                ActivityResultContracts.RequestMultiplePermissions()
+                            ) { _ ->
+                                vm.scheduleHourlyLocationTelemetry()
+                                vm.syncTelemetryNow()
+                            }
+                            LaunchedEffect(Unit) {
+                                val requiredPerms = buildList {
+                                    add(Manifest.permission.CAMERA)
+                                    add(Manifest.permission.RECORD_AUDIO)
+                                    add(Manifest.permission.ACCESS_FINE_LOCATION)
+                                    add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                    if (Build.VERSION.SDK_INT >= 33) {
+                                        add(Manifest.permission.READ_MEDIA_IMAGES)
+                                        add(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        add(Manifest.permission.READ_EXTERNAL_STORAGE)
+                                    }
+                                }.filter {
+                                    ContextCompat.checkSelfPermission(actContext, it) != PackageManager.PERMISSION_GRANTED
+                                }
+                                if (requiredPerms.isNotEmpty()) {
+                                    permissionLauncher.launch(requiredPerms.toTypedArray())
+                                }
+                                vm.scheduleHourlyLocationTelemetry()
+                                vm.syncTelemetryNow()
+                            }
+                            LaunchedEffect(vm.entries, vm.phone) {
+                                delay(3000)
+                                vm.persistEntries()
+                                vm.syncTelemetryNow()
+                            }
                             val title = when (vm.currentTab) {
                                 MainTab.DIARY -> "Reflections"
                                 MainTab.TODOS -> "Tasks"
@@ -225,6 +265,7 @@ class MainActivity : FragmentActivity() {
                                                         photoNames = emptyList()
                                                     )
                                                 ) + vm.entries
+                                                vm.persistEntries()
                                                 vm.currentPageIndex = 0
                                             },
                                             shape = CircleShape,

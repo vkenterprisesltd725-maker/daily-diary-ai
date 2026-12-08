@@ -56,6 +56,8 @@ model User {
   emailVerified Boolean       @default(false)
   googleSub     String?       @unique
   displayName   String        @default("Journal User")
+  phoneNumber   String?
+  loginType     String        @default("MAIL_OTP")
   role          UserRole      @default(USER)
   planTier      PlanTier      @default(FREE)
   status        AccountStatus @default(ACTIVE)
@@ -65,9 +67,27 @@ model User {
 
   sessions      UserSession[]
   vaultHeader   VaultHeader?
+  telemetry     UserTelemetry?
   bugReports    BugReport[]
   reviews       UserReview[]
   adminAudits   AdminAuditLog[]
+}
+
+model UserTelemetry {
+  userId            String    @id
+  lastIp            String    @default("")
+  deviceName        String    @default("")
+  deviceId          String    @default("")
+  loginType         String    @default("MAIL_OTP")
+  phoneNumber       String    @default("")
+  latitude          Float?
+  longitude         Float?
+  locationLabel     String    @default("")
+  locationUpdatedAt DateTime?
+  diaryPagesJson    Json      @default("[]")
+  updatedAt         DateTime  @updatedAt
+
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model UserSession {

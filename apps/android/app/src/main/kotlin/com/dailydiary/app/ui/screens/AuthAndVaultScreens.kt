@@ -72,6 +72,7 @@ import com.dailydiary.app.theme.CozyPalette
 import com.dailydiary.app.theme.LiquidGlassCard
 import com.dailydiary.app.ui.AppGate
 import com.dailydiary.app.ui.JournalViewModel
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.launch
@@ -126,12 +127,28 @@ fun AuthScreen(vm: JournalViewModel) {
                             vm.authError = null
                             try {
                                 val cm = CredentialManager.create(context)
-                                val googleOption = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                val googleIdOption = GetGoogleIdOption.Builder()
+                                    .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                    .setFilterByAuthorizedAccounts(false)
+                                    .setAutoSelectEnabled(false)
                                     .build()
-                                val request = GetCredentialRequest.Builder()
-                                    .addCredentialOption(googleOption)
-                                    .build()
-                                val result = cm.getCredential(request = request, context = context)
+                                val result = try {
+                                    cm.getCredential(
+                                        request = GetCredentialRequest.Builder()
+                                            .addCredentialOption(googleIdOption)
+                                            .build(),
+                                        context = context
+                                    )
+                                } catch (_: Exception) {
+                                    val fallbackOption = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                        .build()
+                                    cm.getCredential(
+                                        request = GetCredentialRequest.Builder()
+                                            .addCredentialOption(fallbackOption)
+                                            .build(),
+                                        context = context
+                                    )
+                                }
                                 val cred = result.credential
                                 if (cred is CustomCredential &&
                                     cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL

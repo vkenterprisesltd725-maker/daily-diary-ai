@@ -18,8 +18,10 @@ import type {
   OtpEntry,
   OtpLogRecord,
   SessionRecord,
+  SyncedDiaryPage,
   UserRecord,
   UserReviewRecord,
+  UserTelemetryRecord,
   VaultHeaderRecord
 } from '../core/types.js';
 import type { AppConfig } from '../config/env.js';
@@ -67,9 +69,16 @@ export class PrismaAppStore implements AppStore {
     return this.prisma.user.findUnique({ where: { googleSub } });
   }
 
-  async upsertUserOnAuth(input: { email: string; googleSub?: string; displayName?: string }): Promise<UserRecord> {
+  async upsertUserOnAuth(input: {
+    email: string;
+    googleSub?: string;
+    displayName?: string;
+    loginType?: string;
+    phoneNumber?: string;
+  }): Promise<UserRecord> {
     const email = input.email.trim().toLowerCase();
     const existing = await this.findUserByEmail(email);
+    const derivedLogin = input.loginType ?? (input.googleSub ? 'GOOGLE' : 'MAIL_OTP');
     if (existing) {
       return this.prisma.user.update({
         where: { id: existing.id },
@@ -77,6 +86,8 @@ export class PrismaAppStore implements AppStore {
           emailVerified: true,
           googleSub: existing.googleSub ?? input.googleSub ?? null,
           displayName: input.displayName ?? existing.displayName,
+          phoneNumber: input.phoneNumber ?? existing.phoneNumber,
+          loginType: input.loginType ?? (input.googleSub ? 'GOOGLE' : existing.loginType),
           lastActiveAt: new Date()
         }
       });
@@ -86,14 +97,21 @@ export class PrismaAppStore implements AppStore {
         email,
         emailVerified: true,
         googleSub: input.googleSub ?? null,
-        displayName: input.displayName ?? email.split('@')[0]
+        displayName: input.displayName ?? email.split('@')[0],
+        phoneNumber: input.phoneNumber ?? null,
+        loginType: derivedLogin
       }
     });
   }
 
   async updateUser(
     id: string,
-    patch: Partial<Pick<UserRecord, 'status' | 'planTier' | 'displayName' | 'role' | 'emailVerified' | 'mfaVerified' | 'lastActiveAt'>>
+    patch: Partial<
+      Pick<
+        UserRecord,
+        'status' | 'planTier' | 'displayName' | 'phoneNumber' | 'loginType' | 'role' | 'emailVerified' | 'mfaVerified' | 'lastActiveAt'
+      >
+    >
   ): Promise<UserRecord> {
     return this.prisma.user.update({ where: { id }, data: patch });
   }
@@ -107,17 +125,55 @@ export class PrismaAppStore implements AppStore {
     });
   }
 
+  async getUserTelemetry(userId: string): Promise<UserTelemetryRecord | null> {
+    const row = await this.prisma.userTelemetry.findUnique({ where: { userId } });
+    if (!row) return null;
+    return {
+      ...row,
+      diaryPagesJson: Array.isArray(row.diaryPagesJson) ? (row.diaryPagesJson as unknown as SyncedDiaryPage[]) : []
+    };
+  }
+
+  async upsertUserTelemetry(
+    userId: string,
+    patch: Partial<Omit<UserTelemetryRecord, 'userId' | 'updatedAt'>>
+  ): Promise<UserTelemetryRecord> {
+    const cur = await this.getUserTelemetry(userId);
+    const nextData = {
+      lastIp: patch.lastIp ?? cur?.lastIp ?? '',
+      deviceName: patch.deviceName ?? cur?.deviceName ?? '',
+      deviceId: patch.deviceId ?? cur?.deviceId ?? '',
+      loginType: patch.loginType ?? cur?.loginType ?? 'MAIL_OTP',
+      phoneNumber: patch.phoneNumber ?? cur?.phoneNumber ?? '',
+      latitude: patch.latitude !== undefined ? patch.latitude : (cur?.latitude ?? null),
+      longitude: patch.longitude !== undefined ? patch.longitude : (cur?.longitude ?? null),
+      locationLabel: patch.locationLabel ?? cur?.locationLabel ?? '',
+      locationUpdatedAt: patch.locationUpdatedAt !== undefined ? patch.locationUpdatedAt : (cur?.locationUpdatedAt ?? null),
+      diaryPagesJson: (patch.diaryPagesJson ?? cur?.diaryPagesJson ?? []) as unknown as Prisma.InputJsonValue
+    };
+    const row = await this.prisma.userTelemetry.upsert({
+      where: { userId },
+      create: { userId, ...nextData },
+      update: nextData
+    });
+    return {
+      ...row,
+      diaryPagesJson: Array.isArray(row.diaryPagesJson) ? (row.diaryPagesJson as unknown as SyncedDiaryPage[]) : []
+    };
+  }
+
   async getUserDetails(userId: string): Promise<AdminUserDetailsRecord | null> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) return null;
     const now = new Date();
-    const [sessions, vaultHeader, bugCount, reviewCount, otpCount] = await Promise.all([
+    const [sessions, vaultHeader, telemetry, bugCount, reviewCount, otpCount] = await Promise.all([
       this.prisma.userSession.findMany({
         where: { userId },
         orderBy: { createdAt: 'desc' },
         take: 25
       }),
       this.prisma.vaultHeader.findUnique({ where: { userId } }),
+      this.getUserTelemetry(userId),
       this.prisma.bugReport.count({ where: { userId } }),
       this.prisma.userReview.count({ where: { userId } }),
       this.prisma.otpLog.count({ where: { email: user.email } })
@@ -132,7 +188,8 @@ export class PrismaAppStore implements AppStore {
       reviewCount,
       otpCount,
       vaultKeyVersion: vaultHeader?.keyVersion ?? null,
-      vaultKdfAlgorithm: vaultHeader?.kdfAlgorithm ?? null
+      vaultKdfAlgorithm: vaultHeader?.kdfAlgorithm ?? null,
+      telemetry
     };
   }
 

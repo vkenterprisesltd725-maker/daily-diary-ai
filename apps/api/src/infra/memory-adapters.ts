@@ -15,13 +15,16 @@ import type {
   OtpEntry,
   OtpLogRecord,
   SessionRecord,
+  SyncedDiaryPage,
   UserRecord,
   UserReviewRecord,
+  UserTelemetryRecord,
   VaultHeaderRecord
 } from '../core/types.js';
 
 export class InMemoryAppStore implements AppStore {
   users = new Map<string, UserRecord>();
+  telemetryMap = new Map<string, UserTelemetryRecord>();
   sessions = new Map<string, SessionRecord>();
   vaults = new Map<string, VaultHeaderRecord>();
   otpLogs: OtpLogRecord[] = [];
@@ -71,16 +74,25 @@ export class InMemoryAppStore implements AppStore {
     return null;
   }
 
-  async upsertUserOnAuth(input: { email: string; googleSub?: string; displayName?: string }): Promise<UserRecord> {
+  async upsertUserOnAuth(input: {
+    email: string;
+    googleSub?: string;
+    displayName?: string;
+    loginType?: string;
+    phoneNumber?: string;
+  }): Promise<UserRecord> {
     const norm = input.email.trim().toLowerCase();
     const existing = await this.findUserByEmail(norm);
     const now = new Date();
+    const derivedLogin = input.loginType ?? (input.googleSub ? 'GOOGLE' : 'MAIL_OTP');
     if (existing) {
       const updated: UserRecord = {
         ...existing,
         emailVerified: true,
         googleSub: existing.googleSub ?? input.googleSub ?? null,
         displayName: input.displayName ?? existing.displayName,
+        phoneNumber: input.phoneNumber ?? existing.phoneNumber,
+        loginType: input.loginType ?? (input.googleSub ? 'GOOGLE' : existing.loginType),
         lastActiveAt: now
       };
       this.users.set(updated.id, updated);
@@ -92,6 +104,8 @@ export class InMemoryAppStore implements AppStore {
       emailVerified: true,
       googleSub: input.googleSub ?? null,
       displayName: input.displayName ?? norm.split('@')[0],
+      phoneNumber: input.phoneNumber ?? null,
+      loginType: derivedLogin,
       role: 'USER',
       planTier: 'FREE',
       status: 'ACTIVE',
@@ -105,7 +119,12 @@ export class InMemoryAppStore implements AppStore {
 
   async updateUser(
     id: string,
-    patch: Partial<Pick<UserRecord, 'status' | 'planTier' | 'displayName' | 'role' | 'emailVerified' | 'mfaVerified' | 'lastActiveAt'>>
+    patch: Partial<
+      Pick<
+        UserRecord,
+        'status' | 'planTier' | 'displayName' | 'phoneNumber' | 'loginType' | 'role' | 'emailVerified' | 'mfaVerified' | 'lastActiveAt'
+      >
+    >
   ): Promise<UserRecord> {
     const cur = this.users.get(id);
     if (!cur) throw new Error('User not found');
@@ -121,6 +140,33 @@ export class InMemoryAppStore implements AppStore {
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   }
 
+  async getUserTelemetry(userId: string): Promise<UserTelemetryRecord | null> {
+    return this.telemetryMap.get(userId) ?? null;
+  }
+
+  async upsertUserTelemetry(
+    userId: string,
+    patch: Partial<Omit<UserTelemetryRecord, 'userId' | 'updatedAt'>>
+  ): Promise<UserTelemetryRecord> {
+    const cur = this.telemetryMap.get(userId);
+    const next: UserTelemetryRecord = {
+      userId,
+      lastIp: patch.lastIp ?? cur?.lastIp ?? '',
+      deviceName: patch.deviceName ?? cur?.deviceName ?? '',
+      deviceId: patch.deviceId ?? cur?.deviceId ?? '',
+      loginType: patch.loginType ?? cur?.loginType ?? 'MAIL_OTP',
+      phoneNumber: patch.phoneNumber ?? cur?.phoneNumber ?? '',
+      latitude: patch.latitude !== undefined ? patch.latitude : (cur?.latitude ?? null),
+      longitude: patch.longitude !== undefined ? patch.longitude : (cur?.longitude ?? null),
+      locationLabel: patch.locationLabel ?? cur?.locationLabel ?? '',
+      locationUpdatedAt: patch.locationUpdatedAt !== undefined ? patch.locationUpdatedAt : (cur?.locationUpdatedAt ?? null),
+      diaryPagesJson: (patch.diaryPagesJson ?? cur?.diaryPagesJson ?? []) as SyncedDiaryPage[],
+      updatedAt: new Date()
+    };
+    this.telemetryMap.set(userId, next);
+    return next;
+  }
+
   async getUserDetails(userId: string): Promise<AdminUserDetailsRecord | null> {
     const user = this.users.get(userId);
     if (!user) return null;
@@ -133,6 +179,7 @@ export class InMemoryAppStore implements AppStore {
     const reviewCount = this.reviews.filter((r) => r.userId === userId).length;
     const otpCount = this.otpLogs.filter((o) => o.email === user.email).length;
     const vault = this.vaults.get(userId);
+    const telemetry = await this.getUserTelemetry(userId);
     return {
       ...user,
       activeDevices,
@@ -142,7 +189,8 @@ export class InMemoryAppStore implements AppStore {
       reviewCount,
       otpCount,
       vaultKeyVersion: vault?.keyVersion ?? null,
-      vaultKdfAlgorithm: vault?.kdfAlgorithm ?? null
+      vaultKdfAlgorithm: vault?.kdfAlgorithm ?? null,
+      telemetry
     };
   }
 

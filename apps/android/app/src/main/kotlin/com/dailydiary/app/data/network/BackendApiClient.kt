@@ -76,6 +76,9 @@ class BackendApiClient(
                 .put("message", message)
         )
 
+    suspend fun syncUserTelemetry(payload: JSONObject): Result<JSONObject> =
+        post("/api/v1/user/telemetry", payload)
+
     private suspend fun post(path: String, body: JSONObject): Result<JSONObject> = execute("POST", path, body)
     private suspend fun put(path: String, body: JSONObject): Result<JSONObject> = execute("PUT", path, body)
 
