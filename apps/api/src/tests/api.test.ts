@@ -566,3 +566,46 @@ test('Private Admin APK download requires SUPER_ADMIN and enforces single-use ti
     fs.rmSync(tmpApk, { force: true });
   }
 });
+
+test('Google sign-in detects unregistered vs profile-completed user for one-time onboarding vs direct login', async () => {
+  const harness = createTestHarness();
+  const app = await buildApp(harness);
+
+  const firstGoogle = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/google',
+    payload: { idToken: 'valid-google-token', deviceId: 'dev-g-new', deviceName: 'Pixel 9' }
+  });
+  assert.equal(firstGoogle.statusCode, 200);
+  const firstBody = firstGoogle.json();
+  assert.equal(firstBody.isNewUser, true);
+  assert.equal(firstBody.requiresProfileSetup, true);
+
+  const saveRes = await app.inject({
+    method: 'POST',
+    url: '/api/v1/user/telemetry',
+    headers: { authorization: `Bearer ${firstBody.accessToken}` },
+    payload: {
+      phoneNumber: '+91 9876500000',
+      dob: '2001-05-14',
+      gender: 'Female',
+      bio: 'Hello diary'
+    }
+  });
+  assert.equal(saveRes.statusCode, 200);
+
+  const secondGoogle = await app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/google',
+    payload: { idToken: 'valid-google-token', deviceId: 'dev-g-reinstall', deviceName: 'Pixel 9' }
+  });
+  assert.equal(secondGoogle.statusCode, 200);
+  const secondBody = secondGoogle.json();
+  assert.equal(secondBody.isNewUser, false);
+  assert.equal(secondBody.requiresProfileSetup, false);
+  assert.equal(secondBody.user.phoneNumber, '+91 9876500000');
+  assert.equal(secondBody.user.dob, '2001-05-14');
+  assert.equal(secondBody.user.gender, 'Female');
+
+  await app.close();
+});

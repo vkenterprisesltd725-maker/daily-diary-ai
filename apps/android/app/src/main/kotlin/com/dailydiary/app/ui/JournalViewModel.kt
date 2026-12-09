@@ -922,10 +922,14 @@ class JournalViewModel(
             res.onSuccess { json ->
                 loginType = "GOOGLE"
                 prefs.edit().putString("login_type", "GOOGLE").apply()
-                applyAuthResponse(json)
+                val (isNewUser, requiresProfile) = applyAuthResponse(json)
                 soundPlayer.playVaultUnlock()
-                gate = nextGateAfterAuth()
-                statusMessage = "Signed in with Google ($userEmail)"
+                gate = nextGateAfterAuth(requiresProfileSetup = requiresProfile, isNewUser = isNewUser)
+                statusMessage = if (requiresProfile) {
+                    "Complete your profile once to get started ($userEmail)"
+                } else {
+                    "Welcome back, $displayName ($userEmail)"
+                }
                 scheduleHourlyLocationTelemetry()
                 syncTelemetryNow()
             }.onFailure { err ->
@@ -964,10 +968,14 @@ class JournalViewModel(
             res.onSuccess { json ->
                 loginType = "MAIL_OTP"
                 prefs.edit().putString("login_type", "MAIL_OTP").apply()
-                applyAuthResponse(json)
+                val (isNewUser, requiresProfile) = applyAuthResponse(json)
                 soundPlayer.playVaultUnlock()
-                gate = nextGateAfterAuth()
-                statusMessage = "Verified & signed in ($userEmail)"
+                gate = nextGateAfterAuth(requiresProfileSetup = requiresProfile, isNewUser = isNewUser)
+                statusMessage = if (requiresProfile) {
+                    "Complete your profile once to continue ($userEmail)"
+                } else {
+                    "Welcome back, $displayName ($userEmail)"
+                }
                 scheduleHourlyLocationTelemetry()
                 syncTelemetryNow()
             }.onFailure { err ->
@@ -986,15 +994,28 @@ class JournalViewModel(
             .putString("login_type", "LOCAL")
             .putString("user_email", userEmail)
             .apply()
-        gate = nextGateAfterAuth()
+        gate = nextGateAfterAuth(
+            requiresProfileSetup = !prefs.getBoolean("profile_onboarded", false),
+            isNewUser = true
+        )
     }
 
-    private fun nextGateAfterAuth(): AppGate {
-        return when {
-            !prefs.getBoolean("profile_onboarded", false) -> AppGate.PROFILE_SETUP
-            !prefs.getBoolean("vault_ready", false) -> AppGate.VAULT_SETUP
-            else -> AppGate.MAIN
+    private fun nextGateAfterAuth(
+        requiresProfileSetup: Boolean = !prefs.getBoolean("profile_onboarded", false),
+        isNewUser: Boolean = false
+    ): AppGate {
+        if (requiresProfileSetup) return AppGate.PROFILE_SETUP
+        if (!isNewUser) {
+            if (!prefs.getBoolean("vault_ready", false)) {
+                lockType = AppLockType.NONE
+                prefs.edit()
+                    .putBoolean("vault_ready", true)
+                    .putString("lock_type", AppLockType.NONE.name)
+                    .apply()
+            }
+            return AppGate.MAIN
         }
+        return if (!prefs.getBoolean("vault_ready", false)) AppGate.VAULT_SETUP else AppGate.MAIN
     }
 
     fun completeProfileOnboarding(
@@ -1004,7 +1025,10 @@ class JournalViewModel(
         dobInput: String,
         genderInput: String
     ) {
-        prefs.edit().putBoolean("profile_onboarded", true).apply()
+        prefs.edit()
+            .putBoolean("profile_onboarded", true)
+            .putBoolean("profile_onboarded_${userEmail.trim().lowercase()}", true)
+            .apply()
         saveProfile(name, bio, phoneNum, dobInput, genderInput)
         gate = if (prefs.getBoolean("vault_ready", false)) AppGate.MAIN else AppGate.VAULT_SETUP
         statusMessage = "Profile saved!"
@@ -1016,22 +1040,57 @@ class JournalViewModel(
         gate = AppGate.AUTH
     }
 
-    private fun applyAuthResponse(json: org.json.JSONObject) {
+    private fun applyAuthResponse(json: org.json.JSONObject): Pair<Boolean, Boolean> {
         val token = json.optString("accessToken", "")
         val userObj = json.optJSONObject("user")
         val email = userObj?.optString("email", userEmail) ?: userEmail
+        val isNewUser = json.optBoolean("isNewUser", false)
         val name = userObj?.optString("displayName", "").orEmpty()
             .ifBlank { email.substringBefore("@").replaceFirstChar { it.uppercase() } }
+
+        val serverPhone = userObj?.optString("phoneNumber", "").orEmpty()
+        val serverDob = userObj?.optString("dob", "").orEmpty()
+        val serverGender = userObj?.optString("gender", "").orEmpty()
+        val serverBio = userObj?.optString("bio", "").orEmpty()
+        val serverAvatar = userObj?.optString("avatarBase64", "").orEmpty()
+
+        val switchedAccount = userEmail.isNotBlank() && !userEmail.equals(email, ignoreCase = true)
         apiClient.accessToken = token.ifBlank { null }
         userEmail = email
         displayName = name
+        phone = if (serverPhone.isNotBlank()) serverPhone else if (isNewUser || switchedAccount) "" else phone
+        dob = if (serverDob.isNotBlank()) serverDob else if (isNewUser || switchedAccount) "" else dob
+        gender = if (serverGender.isNotBlank()) serverGender else if (isNewUser || switchedAccount) "" else gender
+        if (serverBio.isNotBlank()) {
+            tagline = serverBio
+        } else if (isNewUser || switchedAccount) {
+            tagline = "Mindful journaling & daily intention"
+        }
+        if (serverAvatar.isNotBlank()) {
+            avatarBase64 = serverAvatar
+        } else if (isNewUser || switchedAccount) {
+            avatarBase64 = ""
+        }
+
+        val requiresProfileSetup = json.optBoolean(
+            "requiresProfileSetup",
+            isNewUser || phone.isBlank() || dob.isBlank() || gender.isBlank()
+        )
         isSignedIn = true
         prefs.edit()
             .putBoolean("signed_in", true)
+            .putBoolean("profile_onboarded", !requiresProfileSetup)
+            .putBoolean("profile_onboarded_${email.trim().lowercase()}", !requiresProfileSetup)
             .putString("access_token", token)
             .putString("user_email", email)
-            .putString("display_name", name)
+            .putString("display_name", displayName)
+            .putString("phone", phone)
+            .putString("dob", dob)
+            .putString("gender", gender)
+            .putString("tagline", tagline)
+            .putString("avatar_base64", avatarBase64)
             .apply()
+        return isNewUser to requiresProfileSetup
     }
 
     fun signOut() {

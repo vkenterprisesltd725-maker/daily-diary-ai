@@ -267,6 +267,47 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return { sent: true, expiresInSeconds: OTP_TTL_SECONDS };
   });
 
+  async function buildAuthSessionResponse(
+    userId: string,
+    isNewUser: boolean,
+    deviceId: string,
+    deviceName: string,
+    ip: string,
+    loginType: 'GOOGLE' | 'MAIL_OTP'
+  ) {
+    const [tokens, telemetry] = await Promise.all([
+      issueSessionTokens(userId, deviceId, deviceName, ip, loginType),
+      store.getUserTelemetry(userId)
+    ]);
+    const phoneNumber = tokens.user.phoneNumber || telemetry?.phoneNumber || '';
+    const dob = tokens.user.dob || telemetry?.dob || '';
+    const gender = tokens.user.gender || telemetry?.gender || '';
+    const bio = tokens.user.bio || telemetry?.bio || '';
+    const avatarBase64 = tokens.user.avatarBase64 || telemetry?.avatarBase64 || '';
+    const profileCompleted = Boolean(phoneNumber.trim() && dob.trim() && gender.trim());
+    const requiresProfileSetup = isNewUser || !profileCompleted;
+
+    return {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      expiresInSeconds: tokens.expiresInSeconds,
+      isNewUser,
+      requiresProfileSetup,
+      user: {
+        id: tokens.user.id,
+        email: tokens.user.email,
+        displayName: tokens.user.displayName,
+        role: tokens.user.role,
+        planTier: tokens.user.planTier,
+        phoneNumber,
+        dob,
+        gender,
+        bio,
+        avatarBase64
+      }
+    };
+  }
+
   // === AUTH: MAIL OTP VERIFY ===
   app.post('/api/v1/auth/otp/verify', async (req, reply) => {
     const body = z
@@ -309,24 +350,14 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       attempts: cached.attempts + 1
     });
 
+    const existingUser = await store.findUserByEmail(email);
+    const isNewUser = !existingUser;
     const user = await store.upsertUserOnAuth({ email, loginType: 'MAIL_OTP' });
     if (user.status === 'SUSPENDED') {
       return reply.code(403).send({ error: 'ACCOUNT_SUSPENDED', message: 'User account is suspended' });
     }
 
-    const tokens = await issueSessionTokens(user.id, body.data.deviceId, body.data.deviceName, extractClientIp(req), 'MAIL_OTP');
-    return {
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      expiresInSeconds: tokens.expiresInSeconds,
-      user: {
-        id: tokens.user.id,
-        email: tokens.user.email,
-        displayName: tokens.user.displayName,
-        role: tokens.user.role,
-        planTier: tokens.user.planTier
-      }
-    };
+    return buildAuthSessionResponse(user.id, isNewUser, body.data.deviceId, body.data.deviceName, extractClientIp(req), 'MAIL_OTP');
   });
 
   // === AUTH: GOOGLE OIDC SIGN-IN ===
@@ -351,6 +382,8 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       return reply.code(403).send({ error: 'EMAIL_NOT_VERIFIED', message: 'Verified Google email required' });
     }
 
+    const existingUser = await store.findUserByEmail(verified.email);
+    const isNewUser = !existingUser;
     const user = await store.upsertUserOnAuth({
       email: verified.email,
       googleSub: verified.sub,
@@ -361,19 +394,7 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       return reply.code(403).send({ error: 'ACCOUNT_SUSPENDED', message: 'User account is suspended' });
     }
 
-    const tokens = await issueSessionTokens(user.id, body.data.deviceId, body.data.deviceName, extractClientIp(req), 'GOOGLE');
-    return {
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      expiresInSeconds: tokens.expiresInSeconds,
-      user: {
-        id: tokens.user.id,
-        email: tokens.user.email,
-        displayName: tokens.user.displayName,
-        role: tokens.user.role,
-        planTier: tokens.user.planTier
-      }
-    };
+    return buildAuthSessionResponse(user.id, isNewUser, body.data.deviceId, body.data.deviceName, extractClientIp(req), 'GOOGLE');
   });
 
   // === AUTH: ROTATING REFRESH TOKEN (WITH REPLAY REVOCATION) ===

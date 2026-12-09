@@ -149,8 +149,8 @@ fun AuthScreen(vm: JournalViewModel) {
         LiquidGlassCard(darkTheme = vm.darkTheme, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    if (signUpMode) "Create a new account with Google or Email OTP"
-                    else "Sign in to your existing Google or Email account",
+                    if (signUpMode) "Continue with Google checks your account — new users complete profile once; registered users log in directly"
+                    else "Sign in directly with your registered Google or Email account",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -308,6 +308,7 @@ fun ProfileOnboardingScreen(vm: JournalViewModel) {
     var dob by remember { mutableStateOf(vm.dob) }
     var gender by remember { mutableStateOf(vm.gender) }
     var bio by remember { mutableStateOf(vm.tagline) }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     val galleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.updateProfileAvatar(uri)
@@ -443,10 +444,35 @@ fun ProfileOnboardingScreen(vm: JournalViewModel) {
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
+            validationError?.let { msg ->
+                Surface(
+                    color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                ) {
+                    Text(
+                        text = msg,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
             Button(
-                onClick = { vm.completeProfileOnboarding(name, bio, phone, dob, gender) },
-                enabled = name.isNotBlank(),
+                onClick = {
+                    val digits = phone.filter { it.isDigit() }
+                    when {
+                        name.isBlank() -> validationError = "Please enter your full name."
+                        digits.length < 7 -> validationError = "Please enter a valid mobile number."
+                        dob.isBlank() -> validationError = "Please enter or pick your date of birth."
+                        gender.isBlank() -> validationError = "Please select your gender."
+                        else -> {
+                            validationError = null
+                            vm.completeProfileOnboarding(name, bio, phone, dob, gender)
+                        }
+                    }
+                },
                 shape = RoundedCornerShape(50),
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) { Text("Save Profile & Continue") }
