@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import com.dailydiary.app.R
 import com.dailydiary.app.data.drive.rememberGoogleDriveAuthTrigger
 import com.dailydiary.app.theme.CozyAuraBackground
@@ -74,13 +76,22 @@ import com.dailydiary.app.ui.screens.DiaryHubScreen
 import com.dailydiary.app.ui.screens.EventsAndBirthdaysScreen
 import com.dailydiary.app.ui.screens.LockScreen
 import com.dailydiary.app.ui.screens.ProfileAndSettingsHubScreen
+import com.dailydiary.app.ui.screens.ProfileOnboardingScreen
 import com.dailydiary.app.ui.screens.TodosScreen
 import com.dailydiary.app.ui.screens.VaultSetupScreen
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val vm = JournalViewModel(applicationContext)
+        val vm = ViewModelProvider(
+            this,
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    return JournalViewModel(applicationContext) as T
+                }
+            }
+        )[JournalViewModel::class.java]
 
         setContent {
             LaunchedEffect(vm.flagSecureEnabled) {
@@ -111,6 +122,7 @@ class MainActivity : FragmentActivity() {
                     ) { activeGate ->
                     when (activeGate) {
                         AppGate.AUTH -> AuthScreen(vm)
+                        AppGate.PROFILE_SETUP -> ProfileOnboardingScreen(vm)
                         AppGate.VAULT_SETUP -> VaultSetupScreen(vm)
                         AppGate.LOCKED -> LockScreen(
                             vm = vm,

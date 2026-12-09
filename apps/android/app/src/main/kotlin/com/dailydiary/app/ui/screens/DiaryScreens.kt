@@ -3,6 +3,7 @@ package com.dailydiary.app.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
@@ -195,11 +196,12 @@ private fun DiaryPagesView(vm: JournalViewModel) {
     val keyboard = LocalSoftwareKeyboardController.current
     val searchFocus = remember { FocusRequester() }
     var askQuestion by remember { mutableStateOf("") }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
     var isRecordingVoice by remember { mutableStateOf(false) }
     var voiceSeconds by remember { mutableIntStateOf(0) }
     var voiceRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var voiceOutputFile by remember { mutableStateOf<File?>(null) }
+    var playingAudioId by remember { mutableStateOf<String?>(null) }
+    var audioPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
 
     val filtered = vm.entries.filter { entry ->
         val matchesPerson = vm.personFilterId == null || vm.personFilterId in entry.peopleIds
@@ -214,18 +216,13 @@ private fun DiaryPagesView(vm: JournalViewModel) {
     val activePage = filtered.getOrNull(activeIndex)
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured ->
-        val uri = pendingCameraUri
-        if (captured && uri != null && activePage != null) {
-            vm.attachPhotoFromUri(activePage.id, uri, "Camera")
-        }
+        vm.completeCameraCapture(captured)
     }
 
     val cameraPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-            val file = File(dir, "capture_${System.currentTimeMillis()}.jpg")
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            pendingCameraUri = uri
+            val targetId = activePage?.id ?: vm.entries.firstOrNull()?.id.orEmpty()
+            val uri = vm.prepareCameraCapture(context, target = "DIARY", pageId = targetId)
             cameraLauncher.launch(uri)
         } else {
             vm.statusMessage = "Camera permission is needed to capture diary photos"
@@ -236,10 +233,8 @@ private fun DiaryPagesView(vm: JournalViewModel) {
         vm.soundPlayer.playPaperClick()
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         if (granted) {
-            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-            val file = File(dir, "capture_${System.currentTimeMillis()}.jpg")
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            pendingCameraUri = uri
+            val targetId = activePage?.id ?: vm.entries.firstOrNull()?.id.orEmpty()
+            val uri = vm.prepareCameraCapture(context, target = "DIARY", pageId = targetId)
             cameraLauncher.launch(uri)
         } else {
             cameraPermLauncher.launch(Manifest.permission.CAMERA)
@@ -248,17 +243,19 @@ private fun DiaryPagesView(vm: JournalViewModel) {
 
     @Suppress("DEPRECATION")
     fun toggleVoiceRecording() {
-        if (activePage == null) return
+        val pageTarget = activePage ?: vm.entries.firstOrNull() ?: return
         if (isRecordingVoice) {
+            val capturedFile = voiceOutputFile
             runCatching { voiceRecorder?.stop() }
             runCatching { voiceRecorder?.release() }
             voiceRecorder = null
             isRecordingVoice = false
             val secs = voiceSeconds.coerceAtLeast(1)
-            val label = voiceOutputFile?.name ?: "voice_${System.currentTimeMillis()}.m4a"
             voiceOutputFile = null
             voiceSeconds = 0
-            vm.appendVoiceNote(activePage.id, label, secs)
+            if (capturedFile != null) {
+                vm.addAudioNoteToPage(pageTarget.id, capturedFile, secs)
+            }
             return
         }
         val dir = File(context.filesDir, "voice_notes").apply { mkdirs() }
@@ -278,7 +275,7 @@ private fun DiaryPagesView(vm: JournalViewModel) {
             voiceOutputFile = outFile
             voiceSeconds = 0
             isRecordingVoice = true
-            vm.statusMessage = "Recording voice note..."
+            vm.statusMessage = "Recording audio note..."
         } else {
             runCatching { rec.release() }
             vm.statusMessage = "Unable to start microphone recorder"
@@ -304,6 +301,8 @@ private fun DiaryPagesView(vm: JournalViewModel) {
         onDispose {
             runCatching { voiceRecorder?.stop() }
             runCatching { voiceRecorder?.release() }
+            runCatching { audioPlayer?.stop() }
+            runCatching { audioPlayer?.release() }
         }
     }
 
@@ -778,6 +777,81 @@ private fun DiaryPagesView(vm: JournalViewModel) {
                                 fontSize = 10.sp,
                                 color = if (isRecordingVoice) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                    }
+                }
+
+                // Recorded Audio Note Attachments (Real Playable Audio Clips, not text!)
+                if (page.audioNotes.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        page.audioNotes.forEach { an ->
+                            val isPlaying = playingAudioId == an.id
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = CozyPalette.ApricotFixed.copy(alpha = if (vm.darkTheme) 0.18f else 0.55f),
+                                border = BorderStroke(1.dp, CozyPalette.OutlineSoft.copy(alpha = 0.5f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                                        Button(
+                                            onClick = {
+                                                vm.soundPlayer.playPaperClick()
+                                                if (isPlaying) {
+                                                    runCatching { audioPlayer?.stop() }
+                                                    runCatching { audioPlayer?.release() }
+                                                    audioPlayer = null
+                                                    playingAudioId = null
+                                                } else {
+                                                    runCatching { audioPlayer?.stop() }
+                                                    runCatching { audioPlayer?.release() }
+                                                    val audioFile = File(File(context.filesDir, "voice_notes"), an.fileName)
+                                                    if (!audioFile.exists()) {
+                                                        vm.statusMessage = "Audio file missing on device"
+                                                    } else {
+                                                        val mp = MediaPlayer()
+                                                        runCatching {
+                                                            mp.setDataSource(audioFile.absolutePath)
+                                                            mp.setOnCompletionListener {
+                                                                playingAudioId = null
+                                                                runCatching { it.release() }
+                                                                audioPlayer = null
+                                                            }
+                                                            mp.prepare()
+                                                            mp.start()
+                                                            audioPlayer = mp
+                                                            playingAudioId = an.id
+                                                        }.onFailure {
+                                                            runCatching { mp.release() }
+                                                            vm.statusMessage = "Unable to play audio clip"
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(50)
+                                        ) {
+                                            Text(if (isPlaying) "■ Stop" else "▶ Play", fontSize = 11.sp)
+                                        }
+                                        Column {
+                                            Text(an.createdAtLabel, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(an.fileName, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                        }
+                                    }
+                                    TextButton(onClick = {
+                                        if (isPlaying) {
+                                            runCatching { audioPlayer?.stop() }
+                                            runCatching { audioPlayer?.release() }
+                                            audioPlayer = null
+                                            playingAudioId = null
+                                        }
+                                        vm.deleteAudioNote(page.id, an.id)
+                                    }) { Text("✕", fontSize = 12.sp, color = MaterialTheme.colorScheme.error) }
+                                }
+                            }
                         }
                     }
                 }

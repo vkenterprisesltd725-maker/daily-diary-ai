@@ -3,10 +3,13 @@ package com.dailydiary.app.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Base64
+import androidx.core.content.FileProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -41,6 +44,13 @@ import java.util.Locale
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 
+data class AudioNoteUi(
+    val id: String,
+    val fileName: String,
+    val durationSeconds: Int,
+    val createdAtLabel: String
+)
+
 data class DiaryPageUi(
     val id: String,
     val pageNumber: Int,
@@ -53,7 +63,8 @@ data class DiaryPageUi(
     val pinned: Boolean,
     val peopleIds: List<String>,
     val photoNames: List<String>,
-    val photoThumbnails: Map<String, String> = emptyMap()
+    val photoThumbnails: Map<String, String> = emptyMap(),
+    val audioNotes: List<AudioNoteUi> = emptyList()
 )
 
 data class PersonUi(
@@ -114,7 +125,7 @@ data class SecretVaultImageUi(
     val createdAtLabel: String
 )
 
-enum class AppGate { AUTH, VAULT_SETUP, LOCKED, MAIN }
+enum class AppGate { AUTH, PROFILE_SETUP, VAULT_SETUP, LOCKED, MAIN }
 enum class AppLockType { NONE, PIN, PASSWORD }
 enum class MainTab { DIARY, TODOS, EVENTS, PROFILE }
 enum class DiarySubView { PAGES, WEEKLY_RECAP, PEOPLE }
@@ -147,6 +158,7 @@ class JournalViewModel(
     var gate by mutableStateOf(
         when {
             !prefs.getBoolean("signed_in", false) -> AppGate.AUTH
+            !prefs.getBoolean("profile_onboarded", false) -> AppGate.PROFILE_SETUP
             !prefs.getBoolean("vault_ready", false) -> AppGate.VAULT_SETUP
             prefs.getString("lock_type", "PIN") == "NONE" -> AppGate.MAIN
             else -> AppGate.LOCKED
@@ -281,6 +293,22 @@ class JournalViewModel(
                                 if (s.isNotBlank()) add(s)
                             }
                         }
+                        val audioArr = o.optJSONArray("audioNotes") ?: JSONArray()
+                        val audioNotes = buildList {
+                            for (a in 0 until audioArr.length()) {
+                                val ao = audioArr.optJSONObject(a) ?: continue
+                                val fName = ao.optString("fileName")
+                                if (fName.isBlank()) continue
+                                add(
+                                    AudioNoteUi(
+                                        id = ao.optString("id", "an_${a}"),
+                                        fileName = fName,
+                                        durationSeconds = ao.optInt("durationSeconds", 1),
+                                        createdAtLabel = ao.optString("createdAtLabel", "Audio Note")
+                                    )
+                                )
+                            }
+                        }
                         add(
                             DiaryPageUi(
                                 id = o.optString("id", "e$i"),
@@ -294,7 +322,8 @@ class JournalViewModel(
                                 pinned = o.optBoolean("pinned", false),
                                 peopleIds = peopleIds,
                                 photoNames = photoNames,
-                                photoThumbnails = thumbMap
+                                photoThumbnails = thumbMap,
+                                audioNotes = audioNotes
                             )
                         )
                     }
@@ -338,6 +367,16 @@ class JournalViewModel(
             val peopleArr = JSONArray().apply { e.peopleIds.forEach { put(it) } }
             val thumbsObj = JSONObject()
             e.photoThumbnails.forEach { (k, v) -> thumbsObj.put(k, v) }
+            val audioArr = JSONArray()
+            e.audioNotes.forEach { an ->
+                audioArr.put(
+                    JSONObject()
+                        .put("id", an.id)
+                        .put("fileName", an.fileName)
+                        .put("durationSeconds", an.durationSeconds)
+                        .put("createdAtLabel", an.createdAtLabel)
+                )
+            }
             arr.put(
                 JSONObject()
                     .put("id", e.id)
@@ -352,6 +391,7 @@ class JournalViewModel(
                     .put("peopleIds", peopleArr)
                     .put("photoNames", photosArr)
                     .put("photoThumbnails", thumbsObj)
+                    .put("audioNotes", audioArr)
             )
         }
         prefs.edit().putString("diary_pages_json", arr.toString()).apply()
@@ -363,20 +403,102 @@ class JournalViewModel(
         persistEntries(next)
     }
 
+    fun prepareCameraCapture(
+        context: Context,
+        target: String,
+        pageId: String = "",
+        caption: String = ""
+    ): Uri {
+        val dir = File(context.filesDir, "camera_pending").apply { mkdirs() }
+        val file = File(dir, "cam_${System.currentTimeMillis()}.jpg")
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        prefs.edit()
+            .putString("pending_cam_path", file.absolutePath)
+            .putString("pending_cam_uri", uri.toString())
+            .putString("pending_cam_target", target)
+            .putString("pending_cam_page_id", pageId)
+            .putString("pending_cam_caption", caption)
+            .apply()
+        return uri
+    }
+
+    fun completeCameraCapture(captured: Boolean) {
+        val camPath = prefs.getString("pending_cam_path", "")?.trim().orEmpty()
+        val camUriStr = prefs.getString("pending_cam_uri", "")?.trim().orEmpty()
+        val target = prefs.getString("pending_cam_target", "")?.trim().orEmpty()
+        val pageId = prefs.getString("pending_cam_page_id", "")?.trim().orEmpty()
+        val caption = prefs.getString("pending_cam_caption", "")?.trim().orEmpty()
+        prefs.edit()
+            .remove("pending_cam_path")
+            .remove("pending_cam_uri")
+            .remove("pending_cam_target")
+            .remove("pending_cam_page_id")
+            .remove("pending_cam_caption")
+            .apply()
+
+        val file = if (camPath.isNotBlank()) File(camPath) else null
+        val uri = if (camUriStr.isNotBlank()) runCatching { Uri.parse(camUriStr) }.getOrNull() else null
+        val hasFile = file != null && file.exists() && file.length() > 0
+        if (!captured && !hasFile) {
+            runCatching { file?.delete() }
+            statusMessage = "Camera capture cancelled"
+            return
+        }
+
+        when (target) {
+            "VAULT" -> {
+                if (!secretVaultUnlocked) secretVaultUnlocked = true
+                addSecretImageFromSource(file, uri, caption)
+            }
+            "AVATAR" -> {
+                viewModelScope.launch {
+                    val encoded = withContext(Dispatchers.IO) {
+                        encodeCompressedSourceBase64(file, uri, maxSizePx = 360f, quality = 72)
+                    }
+                    runCatching { file?.delete() }
+                    if (!encoded.isNullOrBlank()) {
+                        avatarBase64 = encoded
+                        prefs.edit().putString("avatar_base64", encoded).apply()
+                        soundPlayer.playVaultUnlock()
+                        statusMessage = "Profile picture updated from Camera"
+                        syncTelemetryNow()
+                    } else {
+                        statusMessage = "Could not read camera photo"
+                    }
+                }
+            }
+            else -> {
+                val resolvedPageId = pageId.ifBlank { entries.getOrNull(currentPageIndex)?.id.orEmpty() }
+                if (resolvedPageId.isBlank()) {
+                    runCatching { file?.delete() }
+                    statusMessage = "Open a diary page to attach photo"
+                    return
+                }
+                attachPhotoFromSource(resolvedPageId, file, uri, "Camera")
+            }
+        }
+    }
+
     fun attachPhotoFromUri(pageId: String, uri: Uri, sourcePrefix: String) {
+        attachPhotoFromSource(pageId, null, uri, sourcePrefix)
+    }
+
+    private fun attachPhotoFromSource(pageId: String, file: File?, uri: Uri?, sourcePrefix: String) {
         viewModelScope.launch {
             val encodedThumb = withContext(Dispatchers.IO) {
-                encodeCompressedJpegBase64(appCtx, uri)
+                encodeCompressedSourceBase64(file, uri, maxSizePx = 720f, quality = 72)
             }
-            val rawName = uri.lastPathSegment?.substringAfterLast('/')?.replace(Regex("[^A-Za-z0-9._-]"), "")?.takeLast(14).orEmpty()
+            runCatching { file?.delete() }
+            if (encodedThumb.isNullOrBlank()) {
+                statusMessage = "Could not read captured image"
+                return@launch
+            }
+            val rawName = file?.name?.takeLast(14)
+                ?: uri?.lastPathSegment?.substringAfterLast('/')?.replace(Regex("[^A-Za-z0-9._-]"), "")?.takeLast(14).orEmpty()
             val photoTag = if (rawName.isNotBlank()) "${sourcePrefix}_${rawName}" else "${sourcePrefix}_${System.currentTimeMillis()}.jpg"
             updateDiaryPage(pageId) { page ->
                 val nextNames = (page.photoNames + photoTag).distinct()
-                val nextThumbs = if (!encodedThumb.isNullOrBlank()) {
-                    page.photoThumbnails + (photoTag to encodedThumb)
-                } else {
-                    page.photoThumbnails
-                }
+                val nextThumbs = page.photoThumbnails + (photoTag to encodedThumb)
                 page.copy(photoNames = nextNames, photoThumbnails = nextThumbs)
             }
             soundPlayer.playVaultUnlock()
@@ -385,13 +507,35 @@ class JournalViewModel(
         }
     }
 
-    fun appendVoiceNote(pageId: String, label: String, durationSeconds: Int) {
-        soundPlayer.playVaultUnlock()
-        updateDiaryPage(pageId) { page ->
-            val snippet = "\n[Voice Note (${durationSeconds}s): $label]"
-            page.copy(body = (page.body.trimEnd() + snippet).trimStart())
+    fun addAudioNoteToPage(pageId: String, audioFile: File, durationSeconds: Int) {
+        if (!audioFile.exists() || audioFile.length() <= 0L) {
+            statusMessage = "Audio recording was empty — hold slightly longer"
+            return
         }
-        statusMessage = "Attached voice note ($durationSeconds s)"
+        soundPlayer.playVaultUnlock()
+        val note = AudioNoteUi(
+            id = "an_${System.currentTimeMillis()}",
+            fileName = audioFile.name,
+            durationSeconds = durationSeconds.coerceAtLeast(1),
+            createdAtLabel = "Audio • ${durationSeconds.coerceAtLeast(1)}s"
+        )
+        updateDiaryPage(pageId) { page ->
+            page.copy(audioNotes = page.audioNotes + note)
+        }
+        statusMessage = "Saved audio note (${durationSeconds.coerceAtLeast(1)}s)"
+        syncTelemetryNow()
+    }
+
+    fun deleteAudioNote(pageId: String, noteId: String) {
+        val target = entries.find { it.id == pageId }?.audioNotes?.find { it.id == noteId }
+        if (target != null) {
+            runCatching { File(File(appCtx.filesDir, "voice_notes"), target.fileName).delete() }
+        }
+        updateDiaryPage(pageId) { page ->
+            page.copy(audioNotes = page.audioNotes.filterNot { it.id == noteId })
+        }
+        soundPlayer.playPaperClick()
+        statusMessage = "Audio note removed"
         syncTelemetryNow()
     }
 
@@ -417,22 +561,70 @@ class JournalViewModel(
         uri: Uri,
         maxSizePx: Float = 720f,
         quality: Int = 68
+    ): String? = encodeCompressedSourceBase64(null, uri, maxSizePx, quality)
+
+    private fun encodeCompressedSourceBase64(
+        file: File?,
+        uri: Uri?,
+        maxSizePx: Float = 720f,
+        quality: Int = 72
     ): String? {
         return runCatching {
             val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                BitmapFactory.decodeStream(input, null, boundsOpts)
+            if (file != null && file.exists() && file.length() > 0) {
+                BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
+            } else if (uri != null) {
+                appCtx.contentResolver.openInputStream(uri)?.use { input ->
+                    BitmapFactory.decodeStream(input, null, boundsOpts)
+                }
             }
+            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return@runCatching null
+
             var sample = 1
             val maxDim = maxOf(boundsOpts.outWidth, boundsOpts.outHeight)
-            while (maxDim / sample > 960) sample *= 2
+            while (maxDim / sample > 1280) sample *= 2
+
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-            val bmp = context.contentResolver.openInputStream(uri)?.use { input ->
-                BitmapFactory.decodeStream(input, null, decodeOpts)
-            } ?: return@runCatching null
+            var bmp = if (file != null && file.exists() && file.length() > 0) {
+                BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+            } else if (uri != null) {
+                appCtx.contentResolver.openInputStream(uri)?.use { input ->
+                    BitmapFactory.decodeStream(input, null, decodeOpts)
+                }
+            } else null
+            if (bmp == null) return@runCatching null
+
+            val exifOrient = runCatching {
+                val exif = if (file != null && file.exists()) {
+                    ExifInterface(file.absolutePath)
+                } else if (uri != null) {
+                    appCtx.contentResolver.openInputStream(uri)?.use { ExifInterface(it) }
+                } else null
+                exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+                    ?: ExifInterface.ORIENTATION_NORMAL
+            }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+            val rotDeg = when (exifOrient) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            if (rotDeg != 0f) {
+                val mat = Matrix().apply { postRotate(rotDeg) }
+                val rotated = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, mat, true)
+                if (rotated !== bmp) bmp.recycle()
+                bmp = rotated
+            }
+
             val scale = minOf(1f, maxSizePx / maxOf(bmp.width, bmp.height).toFloat())
             val finalBmp = if (scale < 1f) {
-                Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true)
+                Bitmap.createScaledBitmap(
+                    bmp,
+                    (bmp.width * scale).toInt().coerceAtLeast(1),
+                    (bmp.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
             } else bmp
             val baos = ByteArrayOutputStream()
             finalBmp.compress(Bitmap.CompressFormat.JPEG, quality, baos)
@@ -732,7 +924,7 @@ class JournalViewModel(
                 prefs.edit().putString("login_type", "GOOGLE").apply()
                 applyAuthResponse(json)
                 soundPlayer.playVaultUnlock()
-                gate = if (prefs.getBoolean("vault_ready", false)) AppGate.MAIN else AppGate.VAULT_SETUP
+                gate = nextGateAfterAuth()
                 statusMessage = "Signed in with Google ($userEmail)"
                 scheduleHourlyLocationTelemetry()
                 syncTelemetryNow()
@@ -774,7 +966,7 @@ class JournalViewModel(
                 prefs.edit().putString("login_type", "MAIL_OTP").apply()
                 applyAuthResponse(json)
                 soundPlayer.playVaultUnlock()
-                gate = if (prefs.getBoolean("vault_ready", false)) AppGate.MAIN else AppGate.VAULT_SETUP
+                gate = nextGateAfterAuth()
                 statusMessage = "Verified & signed in ($userEmail)"
                 scheduleHourlyLocationTelemetry()
                 syncTelemetryNow()
@@ -794,7 +986,28 @@ class JournalViewModel(
             .putString("login_type", "LOCAL")
             .putString("user_email", userEmail)
             .apply()
+        gate = nextGateAfterAuth()
+    }
+
+    private fun nextGateAfterAuth(): AppGate {
+        return when {
+            !prefs.getBoolean("profile_onboarded", false) -> AppGate.PROFILE_SETUP
+            !prefs.getBoolean("vault_ready", false) -> AppGate.VAULT_SETUP
+            else -> AppGate.MAIN
+        }
+    }
+
+    fun completeProfileOnboarding(
+        name: String,
+        bio: String,
+        phoneNum: String,
+        dobInput: String,
+        genderInput: String
+    ) {
+        prefs.edit().putBoolean("profile_onboarded", true).apply()
+        saveProfile(name, bio, phoneNum, dobInput, genderInput)
         gate = if (prefs.getBoolean("vault_ready", false)) AppGate.MAIN else AppGate.VAULT_SETUP
+        statusMessage = "Profile saved!"
     }
 
     fun openSignInPage() {
@@ -1177,10 +1390,15 @@ class JournalViewModel(
     }
 
     fun addSecretImageFromUri(uri: Uri, caption: String = "Private Photo") {
+        addSecretImageFromSource(null, uri, caption)
+    }
+
+    private fun addSecretImageFromSource(file: File?, uri: Uri?, caption: String = "Private Photo") {
         viewModelScope.launch {
             val jpegB64 = withContext(Dispatchers.IO) {
-                encodeCompressedJpegBase64(appCtx, uri, maxSizePx = 1280f, quality = 82)
+                encodeCompressedSourceBase64(file, uri, maxSizePx = 1280f, quality = 82)
             }
+            runCatching { file?.delete() }
             if (jpegB64.isNullOrBlank()) {
                 statusMessage = "Could not import confidential image"
                 return@launch

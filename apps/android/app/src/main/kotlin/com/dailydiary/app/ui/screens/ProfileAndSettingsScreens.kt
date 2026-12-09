@@ -291,21 +291,16 @@ private fun EditProfileView(vm: JournalViewModel) {
     var phone by remember { mutableStateOf(vm.phone) }
     var dob by remember { mutableStateOf(vm.dob) }
     var gender by remember { mutableStateOf(vm.gender) }
-    var pendingCamUri by remember { mutableStateOf<Uri?>(null) }
 
     val avatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.updateProfileAvatar(uri)
     }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val u = pendingCamUri
-        if (ok && u != null) vm.updateProfileAvatar(u)
+        vm.completeCameraCapture(ok)
     }
     val cameraPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-            val file = File(dir, "avatar_${System.currentTimeMillis()}.jpg")
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            pendingCamUri = uri
+            val uri = vm.prepareCameraCapture(context, target = "AVATAR")
             cameraLauncher.launch(uri)
         } else {
             vm.statusMessage = "Camera permission required to take profile photo"
@@ -337,10 +332,7 @@ private fun EditProfileView(vm: JournalViewModel) {
                         vm.soundPlayer.playPaperClick()
                         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                         if (granted) {
-                            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-                            val file = File(dir, "avatar_${System.currentTimeMillis()}.jpg")
-                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                            pendingCamUri = uri
+                            val uri = vm.prepareCameraCapture(context, target = "AVATAR")
                             cameraLauncher.launch(uri)
                         } else {
                             cameraPermLauncher.launch(Manifest.permission.CAMERA)
@@ -914,7 +906,6 @@ private fun SecretVaultView(vm: JournalViewModel) {
     var noteCategory by remember { mutableStateOf("Password") }
     var noteSecret by remember { mutableStateOf("") }
     var imageCaption by remember { mutableStateOf("") }
-    var pendingCamUri by remember { mutableStateOf<Uri?>(null) }
     var previewImage by remember { mutableStateOf<SecretVaultImageUi?>(null) }
 
     val secretImgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -924,18 +915,12 @@ private fun SecretVaultView(vm: JournalViewModel) {
         }
     }
     val secretCamLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val u = pendingCamUri
-        if (ok && u != null) {
-            vm.addSecretImageFromUri(u, imageCaption)
-            imageCaption = ""
-        }
+        vm.completeCameraCapture(ok)
+        if (ok) imageCaption = ""
     }
     val camPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-            val file = File(dir, "vault_cam_${System.currentTimeMillis()}.jpg")
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            pendingCamUri = uri
+            val uri = vm.prepareCameraCapture(context, target = "VAULT", caption = imageCaption)
             secretCamLauncher.launch(uri)
         } else {
             vm.statusMessage = "Camera permission needed for Confidential Vault photo"
@@ -1046,10 +1031,7 @@ private fun SecretVaultView(vm: JournalViewModel) {
                     vm.soundPlayer.playPaperClick()
                     val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                     if (granted) {
-                        val dir = File(context.cacheDir, "camera").apply { mkdirs() }
-                        val file = File(dir, "vault_cam_${System.currentTimeMillis()}.jpg")
-                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                        pendingCamUri = uri
+                        val uri = vm.prepareCameraCapture(context, target = "VAULT", caption = imageCaption)
                         secretCamLauncher.launch(uri)
                     } else {
                         camPermLauncher.launch(Manifest.permission.CAMERA)

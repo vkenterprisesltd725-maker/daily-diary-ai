@@ -2,14 +2,14 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Daily Diary AI — Admin Panel',
-  description: 'Zero-knowledge OCI governance console for Daily Diary AI'
+  title: 'VikaLabs Diary Admin — Governance & Telemetry Console',
+  description: 'Executive admin console for Daily Diary AI on diary.vikalabs.in'
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-screen antialiased">{children}</body>
+      <body className="min-h-screen antialiased selection:bg-[#3D281D] selection:text-white">{children}</body>
     </html>
   );
 }

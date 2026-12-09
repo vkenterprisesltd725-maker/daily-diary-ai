@@ -119,53 +119,63 @@ export default function AdminDashboardPage() {
 
   if (!token) {
     return (
-      <main className="min-h-screen flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-2xl border border-[#CFC5B9] bg-white p-6 shadow-sm space-y-4">
-          <div className="space-y-1">
-            <h1 className="text-xl font-bold text-[#453722]">Daily Diary AI — Admin Panel</h1>
-            <p className="text-xs text-[#6A5D45]">
-              Zero-Knowledge OCI Governance Console (JWT + TOTP MFA required)
+      <main className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-[#1C1411] via-[#261B16] to-[#120D0B]">
+        <div className="w-full max-w-md rounded-3xl border border-amber-500/25 bg-[#1F1714]/95 backdrop-blur-xl p-7 shadow-2xl space-y-5 text-[#F5ECE6]">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 rounded-full bg-amber-500/15 border border-amber-500/30 px-3 py-1 text-[11px] font-mono text-amber-300">
+              <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+              diary.vikalabs.in · Production Console
+            </div>
+            <h1 className="text-2xl font-bold tracking-tight text-white">Daily Diary AI — Admin</h1>
+            <p className="text-xs text-[#B8A99F]">
+              Zero-Knowledge Governance, User Telemetry, Profile Directory &amp; OTA Controls
             </p>
           </div>
-          {error && <div className="rounded-lg bg-[#FFDAD6] p-3 text-xs text-[#93000A]">{error}</div>}
-          <form onSubmit={(e) => void handleKeySignIn(e)} className="space-y-2.5">
-            <input
-              type="email"
-              placeholder="Admin Email"
-              value={adminEmail}
-              onChange={(e) => setAdminEmail(e.target.value)}
-              className="w-full rounded-xl border border-[#CFC5B9] px-3 py-2 text-xs"
-            />
-            <input
-              type="password"
-              placeholder="Admin Access Key"
-              value={adminKey}
-              onChange={(e) => setAdminKey(e.target.value)}
-              className="w-full rounded-xl border border-[#CFC5B9] px-3 py-2 text-xs"
-            />
-            <button type="submit" className="w-full rounded-xl bg-[#453722] py-2.5 text-xs font-semibold text-white">
-              Sign In With Admin Key
+          {error && <div className="rounded-xl bg-red-500/15 border border-red-500/30 p-3 text-xs text-red-200">{error}</div>}
+          <form onSubmit={(e) => void handleKeySignIn(e)} className="space-y-3">
+            <label className="block space-y-1">
+              <span className="text-[11px] font-medium text-[#D6C7BD]">Admin Email</span>
+              <input
+                type="email"
+                placeholder="vkenterprisesltd725@gmail.com"
+                value={adminEmail}
+                onChange={(e) => setAdminEmail(e.target.value)}
+                className="w-full rounded-xl border border-white/15 bg-black/35 px-3.5 py-2.5 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-amber-400"
+              />
+            </label>
+            <label className="block space-y-1">
+              <span className="text-[11px] font-medium text-[#D6C7BD]">Admin Access Key</span>
+              <input
+                type="password"
+                placeholder="Enter Admin Access Key"
+                value={adminKey}
+                onChange={(e) => setAdminKey(e.target.value)}
+                className="w-full rounded-xl border border-white/15 bg-black/35 px-3.5 py-2.5 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-amber-400"
+              />
+            </label>
+            <button type="submit" className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-orange-300 py-2.5 text-xs font-bold text-[#1D120D] shadow-lg shadow-amber-500/20 hover:brightness-105 transition">
+              Unlock Admin Panel
             </button>
           </form>
-          <form onSubmit={handleTokenSubmit} className="space-y-2 border-t border-[#EAE4DB] pt-3">
+          <form onSubmit={handleTokenSubmit} className="space-y-2 border-t border-white/10 pt-3">
             <input
               type="password"
               placeholder="Or paste Admin MFA JWT..."
               value={tokenInput}
               onChange={(e) => setTokenInput(e.target.value)}
-              className="w-full rounded-xl border border-[#CFC5B9] px-3 py-2 text-xs"
+              className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-xs text-white placeholder:text-white/35"
             />
-            <button type="submit" className="w-full rounded-xl border border-[#CFC5B9] py-2 text-xs font-semibold text-[#453722]">
+            <button type="submit" className="w-full rounded-xl border border-white/15 py-2 text-xs font-semibold text-[#EADFD7] hover:bg-white/5 transition">
               Sign In With JWT
             </button>
           </form>
-          <div className="border-t border-[#EAE4DB] pt-3">
+          <div className="border-t border-white/10 pt-3">
             <button
               type="button"
               onClick={() => void handleDevSignIn()}
-              className="w-full rounded-xl border border-[#CFC5B9] bg-[#F9F2EF] py-2 text-xs font-semibold text-[#453722]"
+              className="w-full rounded-xl border border-white/10 bg-white/5 py-2 text-[11px] font-medium text-[#B8A99F] hover:text-white transition"
             >
-              Dev Mode: Auto-Connect Local Seeded API
+              Local Dev Seeded Login
             </button>
           </div>
         </div>
@@ -183,41 +193,51 @@ export default function AdminDashboardPage() {
   ];
 
   return (
-    <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-4">
-      <header className="rounded-2xl border border-[#CFC5B9] bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-base font-bold text-[#453722]">Daily Diary AI — Admin Console</h1>
-          <p className="text-xs text-[#6A5D45]">OCI Always-Free API • Offline Bundled Gemma Mode • Zero-Knowledge Privacy</p>
+    <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-5">
+      <header className="rounded-3xl bg-gradient-to-r from-[#2B1C15] via-[#3D281D] to-[#241712] text-white px-6 py-4 shadow-xl border border-amber-500/20 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-amber-400/20 border border-amber-400/35 text-sm font-bold text-amber-300">
+              V
+            </span>
+            <h1 className="text-lg font-bold tracking-tight">VikaLabs Diary Admin Console</h1>
+            <span className="rounded-full bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-0.5 text-[10px] font-mono text-emerald-300">
+              ● diary.vikalabs.in
+            </span>
+          </div>
+          <p className="text-xs text-[#D6C7BD] pl-10">
+            OCI Always-Free Governance • Profiles, Telemetry, Hourly Location, Synced Diaries &amp; OTA
+          </p>
         </div>
         <div className="flex items-center gap-2 text-xs">
           <button
             onClick={() => void loadAll(token)}
-            className="rounded-lg border border-[#CFC5B9] px-3 py-1.5 font-medium hover:bg-[#F9F2EF]"
+            className="rounded-full border border-white/20 bg-white/10 px-4 py-1.5 font-medium hover:bg-white/20 transition"
           >
-            Refresh
+            Refresh Live
           </button>
           <button
             onClick={() => {
               window.sessionStorage.removeItem('dd_admin_jwt');
               setToken('');
             }}
-            className="rounded-lg bg-[#453722] px-3 py-1.5 font-semibold text-white"
+            className="rounded-full bg-amber-400 px-4 py-1.5 font-bold text-[#221610] hover:bg-amber-300 transition"
           >
             Sign Out
           </button>
         </div>
       </header>
 
-      {error && <div className="rounded-xl bg-[#FFDAD6] px-4 py-2.5 text-xs text-[#93000A]">{error}</div>}
-      {notice && <div className="rounded-xl bg-[#F0DDBF] px-4 py-2.5 text-xs text-[#453722] font-medium">{notice}</div>}
+      {error && <div className="rounded-2xl border border-red-200 bg-[#FFDAD6] px-4 py-2.5 text-xs text-[#93000A]">{error}</div>}
+      {notice && <div className="rounded-2xl border border-amber-200 bg-[#F4E3C9] px-4 py-2.5 text-xs text-[#3D281D] font-medium">{notice}</div>}
 
-      <nav className="flex gap-1.5 overflow-x-auto rounded-xl border border-[#CFC5B9] bg-white p-1.5 text-xs">
+      <nav className="flex gap-2 overflow-x-auto rounded-2xl border border-[#DFD5CA] bg-white/85 backdrop-blur-md p-1.5 text-xs shadow-sm">
         {tabs.map((t) => (
           <button
             key={t.id}
             onClick={() => setSection(t.id)}
-            className={`rounded-lg px-3 py-2 font-medium whitespace-nowrap ${
-              section === t.id ? 'bg-[#453722] text-white' : 'text-[#6A5D45] hover:bg-[#F9F2EF]'
+            className={`rounded-xl px-4 py-2 font-semibold whitespace-nowrap transition ${
+              section === t.id ? 'bg-[#3D281D] text-white shadow-sm' : 'text-[#6A5D45] hover:bg-[#F4ECE3]'
             }`}
           >
             {t.label}
@@ -427,9 +447,14 @@ export default function AdminDashboardPage() {
                     <td className="py-2.5">
                       <div>{u.locationLabel || 'Not shared yet'}</div>
                       {u.latitude != null && u.longitude != null && (
-                        <div className="font-mono text-[10px] text-[#6A5D45]">
-                          {u.latitude.toFixed(4)}, {u.longitude.toFixed(4)}
-                        </div>
+                        <a
+                          href={`https://maps.google.com/?q=${u.latitude},${u.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-mono text-[10px] text-[#B45309] underline block"
+                        >
+                          {u.latitude.toFixed(4)}, {u.longitude.toFixed(4)} ↗
+                        </a>
                       )}
                       {u.locationUpdatedAt && (
                         <div className="text-[10px] text-[#6A5D45]">
@@ -512,7 +537,21 @@ export default function AdminDashboardPage() {
                 <div><strong>IP Address:</strong> <span className="font-mono">{selectedUser.telemetry?.lastIp || selectedUser.sessions[0]?.lastIp || 'N/A'}</span></div>
                 <div><strong>Device Name:</strong> {selectedUser.telemetry?.deviceName || selectedUser.sessions[0]?.deviceName || 'N/A'}</div>
                 <div><strong>Device Location:</strong> {selectedUser.telemetry?.locationLabel || 'Not reported'}</div>
-                <div><strong>Coords:</strong> {selectedUser.telemetry?.latitude != null ? `${selectedUser.telemetry.latitude}, ${selectedUser.telemetry.longitude}` : 'N/A'}</div>
+                <div>
+                  <strong>Coords:</strong>{' '}
+                  {selectedUser.telemetry?.latitude != null ? (
+                    <a
+                      href={`https://maps.google.com/?q=${selectedUser.telemetry.latitude},${selectedUser.telemetry.longitude}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#B45309] underline font-mono"
+                    >
+                      {selectedUser.telemetry.latitude}, {selectedUser.telemetry.longitude} ↗
+                    </a>
+                  ) : (
+                    'N/A'
+                  )}
+                </div>
                 <div><strong>Location Synced:</strong> {selectedUser.telemetry?.locationUpdatedAt ? new Date(selectedUser.telemetry.locationUpdatedAt).toLocaleString() : 'Never'}</div>
                 <div><strong>Role / Plan / Status:</strong> {selectedUser.role} / {selectedUser.planTier} / {selectedUser.status}</div>
                 <div><strong>ID:</strong> <span className="font-mono">{selectedUser.id}</span></div>

@@ -1,16 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --bg-cream: #FEF8F4;
-  --surface-low: #F9F2EF;
-  --primary-espresso: #453722;
+  --bg-cream: #FBF6F0;
+  --surface-low: #F4ECE3;
+  --primary-espresso: #3D281D;
   --secondary-umber: #6A5D45;
-  --ink-main: #1D1B19;
-  --outline-soft: #CFC5B9;
+  --accent-amber: #D97706;
+  --ink-main: #1F1815;
+  --outline-soft: #DFD5CA;
 }
 
 body {
-  background: var(--bg-cream);
+  background: radial-gradient(circle at 12% 0%, #FFF4E6 0%, #FBF6F0 45%, #F2EAE0 100%);
   color: var(--ink-main);
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
