@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   AdminApi,
+  ApiHttpError,
+  getApiBase,
+  type AdminApkInfo,
   type AdminUser,
   type AdminUserDetails,
   type AppUpdateManifestAdmin,
@@ -17,9 +20,11 @@ import {
 
 type Section = 'overview' | 'users' | 'otp' | 'feedback' | 'flags' | 'audit';
 
+const IS_PROD = process.env.NODE_ENV === 'production';
+
 export default function AdminDashboardPage() {
   const [token, setToken] = useState('');
-  const [adminEmail, setAdminEmail] = useState('vkenterprisesltd725@gmail.com');
+  const [adminEmail, setAdminEmail] = useState('');
   const [adminKey, setAdminKey] = useState('');
   const [tokenInput, setTokenInput] = useState('');
   const [section, setSection] = useState<Section>('overview');
@@ -36,20 +41,26 @@ export default function AdminDashboardPage() {
   const [reviews, setReviews] = useState<ReviewItem[]>([]);
   const [audits, setAudits] = useState<AuditItem[]>([]);
   const [appUpdate, setAppUpdate] = useState<AppUpdateManifestAdmin | null>(null);
+  const [adminApk, setAdminApk] = useState<AdminApkInfo | null>(null);
+  const [downloadingApk, setDownloadingApk] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
   const loadAll = useCallback(async (activeToken: string) => {
     setError('');
+    setLoading(true);
     try {
-      const [ov, an, us, otps, fb, au, upd] = await Promise.all([
+      const [ov, an, us, otps, fb, au, upd, apk] = await Promise.all([
         AdminApi.getOverview(activeToken),
         AdminApi.getAuthAnalytics(activeToken),
         AdminApi.getUsers(activeToken, userQuery),
         AdminApi.getOtpLogs(activeToken),
         AdminApi.getFeedback(activeToken),
         AdminApi.getAudits(activeToken),
-        AdminApi.getAppUpdate(activeToken)
+        AdminApi.getAppUpdate(activeToken),
+        AdminApi.getAdminApkInfo(activeToken).catch(() => null)
       ]);
       setOverview(ov);
       setAnalytics(an);
@@ -59,10 +70,42 @@ export default function AdminDashboardPage() {
       setReviews(fb.reviews);
       setAudits(au);
       setAppUpdate(upd);
+      setAdminApk(apk);
+      setLastSyncedAt(new Date().toLocaleTimeString());
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to fetch admin data');
+      if (e instanceof ApiHttpError && (e.status === 401 || e.status === 403)) {
+        window.sessionStorage.removeItem('dd_admin_jwt');
+        setToken('');
+        setSelectedUser(null);
+        setError('Session expired or unauthorized. Please sign in again.');
+      } else {
+        setError(e instanceof Error ? e.message : 'Failed to fetch live admin data');
+      }
+    } finally {
+      setLoading(false);
     }
   }, [userQuery]);
+
+  async function handleDownloadAdminApk() {
+    if (!token || downloadingApk) return;
+    setError('');
+    setDownloadingApk(true);
+    try {
+      const ticket = await AdminApi.createAdminApkTicket(token);
+      const url = `${getApiBase()}${ticket.downloadPath}`;
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = ticket.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setNotice(`Downloading ${ticket.filename} (single-use ticket valid for ${ticket.expiresInSeconds}s)`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to download private Admin APK');
+    } finally {
+      setDownloadingApk(false);
+    }
+  }
 
   useEffect(() => {
     const saved = typeof window !== 'undefined' ? window.sessionStorage.getItem('dd_admin_jwt') : null;
@@ -137,7 +180,9 @@ export default function AdminDashboardPage() {
               <span className="text-[11px] font-medium text-[#D6C7BD]">Admin Email</span>
               <input
                 type="email"
-                placeholder="vkenterprisesltd725@gmail.com"
+                required
+                autoComplete="email"
+                placeholder="admin@domain.com"
                 value={adminEmail}
                 onChange={(e) => setAdminEmail(e.target.value)}
                 className="w-full rounded-xl border border-white/15 bg-black/35 px-3.5 py-2.5 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-amber-400"
@@ -147,6 +192,8 @@ export default function AdminDashboardPage() {
               <span className="text-[11px] font-medium text-[#D6C7BD]">Admin Access Key</span>
               <input
                 type="password"
+                required
+                autoComplete="current-password"
                 placeholder="Enter Admin Access Key"
                 value={adminKey}
                 onChange={(e) => setAdminKey(e.target.value)}
@@ -157,27 +204,34 @@ export default function AdminDashboardPage() {
               Unlock Admin Panel
             </button>
           </form>
-          <form onSubmit={handleTokenSubmit} className="space-y-2 border-t border-white/10 pt-3">
-            <input
-              type="password"
-              placeholder="Or paste Admin MFA JWT..."
-              value={tokenInput}
-              onChange={(e) => setTokenInput(e.target.value)}
-              className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-xs text-white placeholder:text-white/35"
-            />
-            <button type="submit" className="w-full rounded-xl border border-white/15 py-2 text-xs font-semibold text-[#EADFD7] hover:bg-white/5 transition">
-              Sign In With JWT
-            </button>
-          </form>
-          <div className="border-t border-white/10 pt-3">
-            <button
-              type="button"
-              onClick={() => void handleDevSignIn()}
-              className="w-full rounded-xl border border-white/10 bg-white/5 py-2 text-[11px] font-medium text-[#B8A99F] hover:text-white transition"
-            >
-              Local Dev Seeded Login
-            </button>
-          </div>
+          <details className="border-t border-white/10 pt-3">
+            <summary className="cursor-pointer text-[11px] text-[#B8A99F] hover:text-white select-none">
+              Advanced: Sign in with MFA JWT
+            </summary>
+            <form onSubmit={handleTokenSubmit} className="space-y-2 pt-2.5">
+              <input
+                type="password"
+                placeholder="Paste Admin MFA JWT..."
+                value={tokenInput}
+                onChange={(e) => setTokenInput(e.target.value)}
+                className="w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-xs text-white placeholder:text-white/35"
+              />
+              <button type="submit" className="w-full rounded-xl border border-white/15 py-2 text-xs font-semibold text-[#EADFD7] hover:bg-white/5 transition">
+                Sign In With JWT
+              </button>
+            </form>
+          </details>
+          {!IS_PROD && (
+            <div className="border-t border-white/10 pt-3">
+              <button
+                type="button"
+                onClick={() => void handleDevSignIn()}
+                className="w-full rounded-xl border border-white/10 bg-white/5 py-2 text-[11px] font-medium text-[#B8A99F] hover:text-white transition"
+              >
+                Local Dev Seeded Login
+              </button>
+            </div>
+          )}
         </div>
       </main>
     );
@@ -209,17 +263,33 @@ export default function AdminDashboardPage() {
             OCI Always-Free Governance • Profiles, Telemetry, Hourly Location, Synced Diaries &amp; OTA
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {lastSyncedAt && (
+            <span className="hidden sm:inline-block font-mono text-[11px] text-[#D6C7BD]">
+              Synced {lastSyncedAt}
+            </span>
+          )}
+          {adminApk?.available && (
+            <button
+              onClick={() => void handleDownloadAdminApk()}
+              disabled={downloadingApk}
+              className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-4 py-1.5 font-semibold text-emerald-200 hover:bg-emerald-500/30 transition disabled:opacity-60"
+            >
+              {downloadingApk ? 'Preparing APK...' : `Download Admin App (v${adminApk.versionName})`}
+            </button>
+          )}
           <button
             onClick={() => void loadAll(token)}
-            className="rounded-full border border-white/20 bg-white/10 px-4 py-1.5 font-medium hover:bg-white/20 transition"
+            disabled={loading}
+            className="rounded-full border border-white/20 bg-white/10 px-4 py-1.5 font-medium hover:bg-white/20 transition disabled:opacity-60"
           >
-            Refresh Live
+            {loading ? 'Refreshing...' : 'Refresh Live'}
           </button>
           <button
             onClick={() => {
               window.sessionStorage.removeItem('dd_admin_jwt');
               setToken('');
+              setSelectedUser(null);
             }}
             className="rounded-full bg-amber-400 px-4 py-1.5 font-bold text-[#221610] hover:bg-amber-300 transition"
           >
@@ -297,6 +367,131 @@ export default function AdminDashboardPage() {
               </div>
             </section>
           )}
+
+          {adminApk?.available && (
+            <section className="rounded-2xl border border-emerald-700/25 bg-gradient-to-r from-[#F6FBF8] to-[#FFFDF9] p-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-bold text-white">
+                    PRIVATE ADMIN APK
+                  </span>
+                  <h2 className="text-sm font-bold text-[#2B1C15]">
+                    Daily Diary Admin Mobile App (v{adminApk.versionName})
+                  </h2>
+                </div>
+                <p className="text-[#4C463D]">
+                  Signed-in access only · Download via single-use verified ticket ({(adminApk.sizeBytes / (1024 * 1024)).toFixed(2)} MB)
+                </p>
+                <p className="font-mono text-[10px] text-[#6A5D45] break-all">
+                  SHA-256: {adminApk.sha256}
+                </p>
+              </div>
+              <button
+                onClick={() => void handleDownloadAdminApk()}
+                disabled={downloadingApk}
+                className="rounded-xl bg-[#2B1C15] px-4 py-2.5 font-semibold text-amber-300 shadow hover:bg-[#3D281D] transition disabled:opacity-60"
+              >
+                {downloadingApk ? 'Generating Secure Ticket...' : `Download ${adminApk.filename}`}
+              </button>
+            </section>
+          )}
+
+          <section className="rounded-2xl border border-[#CFC5B9] bg-white p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-[#453722]">
+                  Live Registered Users, Profiles &amp; Telemetry ({users.length})
+                </h2>
+                <p className="text-[11px] text-[#6A5D45]">
+                  Live email, mobile number, DOB, gender, IP address, device model, hourly GPS location &amp; synced diaries
+                </p>
+              </div>
+              <button
+                onClick={() => setSection('users')}
+                className="rounded-lg border border-[#CFC5B9] px-3 py-1.5 text-xs font-medium text-[#453722] hover:bg-[#FCF9F6]"
+              >
+                Manage All Users →
+              </button>
+            </div>
+            {users.length === 0 ? (
+              <div className="rounded-xl bg-[#FCF9F6] border border-[#EAE4DB] p-4 text-xs text-[#6A5D45]">
+                No live users returned yet. Click Refresh Live above.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 text-xs">
+                {users.map((u) => (
+                  <div key={u.id} className="rounded-xl border border-[#EAE4DB] bg-[#FCF9F6] p-3.5 space-y-2.5 flex flex-col justify-between">
+                    <div className="space-y-2">
+                      <div className="flex items-start gap-2.5">
+                        {u.avatarBase64 ? (
+                          <img
+                            src={`data:image/jpeg;base64,${u.avatarBase64}`}
+                            alt={u.displayName}
+                            className="w-11 h-11 rounded-full object-cover border border-[#CFC5B9] shrink-0"
+                          />
+                        ) : (
+                          <div className="w-11 h-11 rounded-full bg-[#EFE7DC] border border-[#CFC5B9] flex items-center justify-center text-xs font-bold text-[#453722] shrink-0">
+                            {u.displayName.slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-bold text-[#453722] truncate">{u.displayName}</span>
+                            <span className="rounded bg-[#EFE7DC] px-1.5 py-0.5 text-[10px] font-mono text-[#453722]">
+                              {u.role}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[#4C463D] truncate">{u.email}</div>
+                          {u.bio && <div className="text-[11px] text-[#6A5D45] italic line-clamp-1">{u.bio}</div>}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-x-2 gap-y-1 rounded-lg bg-white border border-[#EAE4DB] p-2.5 text-[11px]">
+                        <div><span className="text-[#6A5D45]">Mobile:</span> <strong>{u.phoneNumber || 'Not added'}</strong></div>
+                        <div><span className="text-[#6A5D45]">Login:</span> <span className="font-mono">{u.loginType || (u.hasGoogle ? 'GOOGLE' : 'MAIL_OTP')}</span></div>
+                        <div><span className="text-[#6A5D45]">DOB:</span> {u.dob || 'Not set'}</div>
+                        <div><span className="text-[#6A5D45]">Gender:</span> {u.gender || 'Not set'}</div>
+                        <div className="col-span-2"><span className="text-[#6A5D45]">Device:</span> {u.lastDeviceName || `${u.activeDevices} active session(s)`}</div>
+                        <div className="col-span-2"><span className="text-[#6A5D45]">IP Address:</span> <span className="font-mono">{u.lastIp || 'Not recorded'}</span></div>
+                        <div className="col-span-2">
+                          <span className="text-[#6A5D45]">Location:</span>{' '}
+                          {u.locationLabel || 'Not shared'}
+                          {u.latitude != null && u.longitude != null && (
+                            <>
+                              {' '}
+                              <a
+                                href={`https://maps.google.com/?q=${u.latitude},${u.longitude}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-mono text-[10px] text-[#B45309] underline"
+                              >
+                                ({u.latitude.toFixed(4)}, {u.longitude.toFixed(4)} ↗)
+                              </a>
+                            </>
+                          )}
+                        </div>
+                        <div><span className="text-[#6A5D45]">Diaries:</span> <strong>{u.diaryCount ?? 0}</strong> pages</div>
+                        <div><span className="text-[#6A5D45]">Photos:</span> <strong>{u.imageCount ?? 0}</strong> imgs</div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={async () => {
+                        try {
+                          const det = await AdminApi.getUserDetails(token, u.id);
+                          setSelectedUser(det);
+                          setSection('users');
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Unable to load user details');
+                        }
+                      }}
+                      className="w-full rounded-lg bg-[#453722] py-1.5 text-[11px] font-semibold text-white hover:bg-[#352919] transition"
+                    >
+                      Inspect Full Profile, Sessions &amp; Diary
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       )}
 

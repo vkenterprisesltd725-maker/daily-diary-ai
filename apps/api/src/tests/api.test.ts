@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { buildApp } from '../app.js';
 import { loadConfig } from '../config/env.js';
 import { SmtpEmailService } from '../infra/prisma-redis-adapters.js';
@@ -467,4 +470,99 @@ test('User telemetry sync stores IP, device, mobile, location & diary with image
   assert.equal(details.json().telemetry.diaryPagesJson.length, 1);
 
   await app.close();
+});
+
+test('Admin login rate limiting blocks brute-force key attempts and returns 429', async () => {
+  const harness = createTestHarness();
+  const app = await buildApp(harness);
+
+  const rootAdmin = await harness.store.upsertUserOnAuth({ email: 'root@vikalabs.in', displayName: 'Root' });
+  await harness.store.updateUser(rootAdmin.id, { role: 'SUPER_ADMIN', mfaVerified: true });
+
+  for (let i = 0; i < 5; i++) {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/session',
+      payload: { email: 'root@vikalabs.in', adminKey: `wrong-admin-key-${i}` }
+    });
+    assert.equal(res.statusCode, 401);
+  }
+
+  const blocked = await app.inject({
+    method: 'POST',
+    url: '/api/v1/admin/session',
+    payload: { email: 'root@vikalabs.in', adminKey: harness.config.ADMIN_BOOTSTRAP_KEY }
+  });
+  assert.equal(blocked.statusCode, 429);
+
+  await app.close();
+});
+
+test('Private Admin APK download requires SUPER_ADMIN and enforces single-use ticket', async () => {
+  const tmpApk = path.join(os.tmpdir(), `test-admin-${Date.now()}.apk`);
+  fs.writeFileSync(tmpApk, Buffer.from('PK_FAKE_ADMIN_APK_BINARY'));
+  const harness = {
+    ...createTestHarness(),
+    config: loadConfig({
+      NODE_ENV: 'test',
+      JWT_ACCESS_SECRET: 'test-jwt-secret-key-minimum-32-chars!!',
+      OTP_HMAC_PEPPER: 'test-otp-pepper-key-minimum-32-chars!!',
+      ADMIN_BOOTSTRAP_KEY: 'test-admin-bootstrap-key-1234',
+      GOOGLE_CLIENT_ID: 'test-client-id',
+      ADMIN_APK_PATH: tmpApk
+    })
+  };
+  const app = await buildApp(harness);
+
+  try {
+    const unauthInfo = await app.inject({ method: 'GET', url: '/api/v1/admin/admin-apk/info' });
+    assert.equal(unauthInfo.statusCode, 401);
+
+    const normalUser = await harness.store.upsertUserOnAuth({ email: 'user@vikalabs.in', displayName: 'Regular' });
+    const normalToken = signAccessToken(
+      { sub: normalUser.id, email: normalUser.email, role: 'USER', mfa: true, sid: 'u-sid' },
+      harness.config.JWT_ACCESS_SECRET
+    );
+    const forbiddenInfo = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/admin-apk/info',
+      headers: { authorization: `Bearer ${normalToken}` }
+    });
+    assert.equal(forbiddenInfo.statusCode, 403);
+
+    const rootAdmin = await harness.store.upsertUserOnAuth({ email: 'root@vikalabs.in', displayName: 'Root' });
+    await harness.store.updateUser(rootAdmin.id, { role: 'SUPER_ADMIN', mfaVerified: true });
+    const adminToken = signAccessToken(
+      { sub: rootAdmin.id, email: rootAdmin.email, role: 'SUPER_ADMIN', mfa: true, sid: 'adm-sid' },
+      harness.config.JWT_ACCESS_SECRET
+    );
+
+    const infoRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/admin-apk/info',
+      headers: { authorization: `Bearer ${adminToken}` }
+    });
+    assert.equal(infoRes.statusCode, 200);
+    assert.equal(infoRes.json().available, true);
+    assert.equal(infoRes.json().sizeBytes, 24);
+
+    const ticketRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/admin-apk/ticket',
+      headers: { authorization: `Bearer ${adminToken}` },
+      payload: {}
+    });
+    assert.equal(ticketRes.statusCode, 200);
+    const { downloadPath } = ticketRes.json();
+
+    const dl1 = await app.inject({ method: 'GET', url: downloadPath });
+    assert.equal(dl1.statusCode, 200);
+    assert.equal(dl1.rawPayload.toString(), 'PK_FAKE_ADMIN_APK_BINARY');
+
+    const dl2 = await app.inject({ method: 'GET', url: downloadPath });
+    assert.equal(dl2.statusCode, 401);
+  } finally {
+    await app.close();
+    fs.rmSync(tmpApk, { force: true });
+  }
 });

@@ -1,7 +1,10 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
+import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import type { AppConfig } from './config/env.js';
 import type {
@@ -46,7 +49,30 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
   const app = Fastify({ logger: config.NODE_ENV === 'production' });
 
   await app.register(helmet);
-  await app.register(cors, { origin: true, credentials: true });
+  const allowedOriginSet = new Set(
+    config.ALLOWED_ORIGINS.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+  );
+  await app.register(cors, {
+    credentials: true,
+    origin: (origin, cb) => {
+      if (!origin) return cb(null, true);
+      if (config.NODE_ENV !== 'production' || allowedOriginSet.has(origin)) {
+        return cb(null, true);
+      }
+      return cb(new Error('Origin not allowed'), false);
+    }
+  });
+
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (req.url.startsWith('/api/v1/admin')) {
+      reply.header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      reply.header('Pragma', 'no-cache');
+      reply.header('X-Content-Type-Options', 'nosniff');
+    }
+    return payload;
+  });
 
   app.setErrorHandler((err, req, reply) => {
     req.log.error({ err }, 'Unhandled API error');
@@ -486,18 +512,31 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
     return reply.code(201).send(created);
   });
 
-  // === ADMIN LOGIN (EMAIL + ADMIN_BOOTSTRAP_KEY FOR ZERO-FRICTION SECURE SESSION) ===
+  // === ADMIN LOGIN (EMAIL + ADMIN_BOOTSTRAP_KEY, RATE-LIMITED + TIMING-SAFE) ===
   app.post('/api/v1/admin/session', async (req, reply) => {
     const body = z.object({ email: z.string().email(), adminKey: z.string().min(8) }).safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: 'VALIDATION_ERROR' });
 
+    const clientIp = extractClientIp(req);
+    const ipHash = maskAndHashIp(clientIp, config.OTP_HMAC_PEPPER);
+    const normEmail = body.data.email.trim().toLowerCase();
+
+    const ipAttempts = await cache.incrementRateLimit(`adm_login:ip:${ipHash}`, 900);
+    const emailAttempts = await cache.incrementRateLimit(`adm_login:email:${normEmail}`, 900);
+    if (ipAttempts > 8 || emailAttempts > 5) {
+      return reply.code(429).send({
+        error: 'RATE_LIMITED',
+        message: 'Too many admin sign-in attempts. Wait 15 minutes before retrying.'
+      });
+    }
+
     const provided = Buffer.from(body.data.adminKey);
     const expected = Buffer.from(config.ADMIN_BOOTSTRAP_KEY);
     if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {
-      return reply.code(401).send({ error: 'INVALID_ADMIN_KEY' });
+      return reply.code(401).send({ error: 'INVALID_ADMIN_KEY', message: 'Invalid admin credentials' });
     }
 
-    const user = await store.findUserByEmail(body.data.email);
+    const user = await store.findUserByEmail(normEmail);
     if (!user || user.role === 'USER' || user.status !== 'ACTIVE') {
       return reply.code(403).send({ error: 'FORBIDDEN', message: 'Active admin user not found' });
     }
@@ -508,13 +547,13 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       targetType: 'SESSION',
       targetId: user.id,
       diffJson: { method: 'ADMIN_KEY' },
-      ipAddress: maskAndHashIp(req.ip, config.OTP_HMAC_PEPPER)
+      ipAddress: ipHash
     });
 
     const token = signAccessToken(
       { sub: user.id, email: user.email, role: user.role, mfa: true, sid: `adm-${crypto.randomUUID()}` },
       config.JWT_ACCESS_SECRET,
-      43200
+      14400
     );
     return { adminToken: token, email: user.email, role: user.role };
   });
@@ -873,6 +912,136 @@ export async function buildApp(deps: AppDependencies): Promise<FastifyInstance> 
       ipAddress: maskAndHashIp(req.ip, config.OTP_HMAC_PEPPER)
     });
     return updated;
+  });
+
+  // === PRIVATE ADMIN ANDROID APK (SIGNED-IN ADMIN ONLY, SINGLE-USE TICKET) ===
+  let cachedAdminApkMeta: { mtimeMs: number; sizeBytes: number; sha256: string } | null = null;
+  const adminApkTicketSecret = crypto
+    .createHmac('sha256', config.JWT_ACCESS_SECRET)
+    .update('admin-apk-ticket-v1')
+    .digest('hex');
+
+  async function resolveAdminApkMeta() {
+    const apkPath = config.ADMIN_APK_PATH;
+    try {
+      const stat = await fs.promises.stat(apkPath);
+      if (!stat.isFile()) return null;
+      if (cachedAdminApkMeta && cachedAdminApkMeta.mtimeMs === stat.mtimeMs && cachedAdminApkMeta.sizeBytes === stat.size) {
+        return {
+          available: true,
+          apkPath,
+          filename: path.basename(apkPath) === 'daily-diary-admin.apk' ? 'daily-diary-admin-v1.2.4.apk' : path.basename(apkPath),
+          versionName: '1.2.4',
+          versionCode: 7,
+          sizeBytes: stat.size,
+          sha256: cachedAdminApkMeta.sha256
+        };
+      }
+      const sha256 = await new Promise<string>((resolve, reject) => {
+        const hash = crypto.createHash('sha256');
+        const rs = fs.createReadStream(apkPath);
+        rs.on('data', (chunk) => hash.update(chunk));
+        rs.on('end', () => resolve(hash.digest('hex').toUpperCase()));
+        rs.on('error', reject);
+      });
+      cachedAdminApkMeta = { mtimeMs: stat.mtimeMs, sizeBytes: stat.size, sha256 };
+      return {
+        available: true,
+        apkPath,
+        filename: path.basename(apkPath) === 'daily-diary-admin.apk' ? 'daily-diary-admin-v1.2.4.apk' : path.basename(apkPath),
+        versionName: '1.2.4',
+        versionCode: 7,
+        sizeBytes: stat.size,
+        sha256
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  app.get('/api/v1/admin/admin-apk/info', { preHandler: requireAdmin }, async () => {
+    const meta = await resolveAdminApkMeta();
+    if (!meta) {
+      return {
+        available: false,
+        filename: 'daily-diary-admin-v1.2.4.apk',
+        versionName: '1.2.4',
+        versionCode: 7,
+        sizeBytes: 0,
+        sha256: ''
+      };
+    }
+    return {
+      available: true,
+      filename: meta.filename,
+      versionName: meta.versionName,
+      versionCode: meta.versionCode,
+      sizeBytes: meta.sizeBytes,
+      sha256: meta.sha256
+    };
+  });
+
+  app.post('/api/v1/admin/admin-apk/ticket', { preHandler: requireAdmin }, async (req, reply) => {
+    const meta = await resolveAdminApkMeta();
+    if (!meta) {
+      return reply.code(404).send({ error: 'ADMIN_APK_NOT_FOUND', message: 'Private Admin APK is not staged on server.' });
+    }
+    const jti = crypto.randomUUID();
+    const ticket = jwt.sign(
+      { jti, sub: req.authUser!.sub, purpose: 'ADMIN_APK_DOWNLOAD' },
+      adminApkTicketSecret,
+      { algorithm: 'HS256', expiresIn: 60 }
+    );
+    await store.createAdminAudit({
+      adminId: req.authUser!.sub,
+      action: 'ADMIN_APK_DOWNLOAD_REQUESTED',
+      targetType: 'ADMIN_APK',
+      targetId: meta.filename,
+      diffJson: { versionName: meta.versionName, sizeBytes: meta.sizeBytes },
+      ipAddress: maskAndHashIp(extractClientIp(req), config.OTP_HMAC_PEPPER)
+    });
+    return {
+      ticket,
+      downloadPath: `/api/v1/admin/admin-apk/download?ticket=${encodeURIComponent(ticket)}`,
+      filename: meta.filename,
+      sizeBytes: meta.sizeBytes,
+      sha256: meta.sha256,
+      expiresInSeconds: 60
+    };
+  });
+
+  app.get('/api/v1/admin/admin-apk/download', async (req, reply) => {
+    const rawTicket = (req.query as { ticket?: string }).ticket ?? '';
+    if (!rawTicket) {
+      return reply.code(401).send({ error: 'MISSING_DOWNLOAD_TICKET' });
+    }
+    let decoded: { jti?: string; sub?: string; purpose?: string };
+    try {
+      decoded = jwt.verify(rawTicket, adminApkTicketSecret, { algorithms: ['HS256'] }) as typeof decoded;
+    } catch {
+      return reply.code(401).send({ error: 'INVALID_OR_EXPIRED_TICKET' });
+    }
+    if (decoded.purpose !== 'ADMIN_APK_DOWNLOAD' || !decoded.jti || !decoded.sub) {
+      return reply.code(403).send({ error: 'FORBIDDEN' });
+    }
+    const useCount = await cache.incrementRateLimit(`admin_apk_ticket:${decoded.jti}`, 70);
+    if (useCount > 1) {
+      return reply.code(401).send({ error: 'TICKET_ALREADY_USED' });
+    }
+    const admin = await store.findUserById(decoded.sub);
+    if (!admin || admin.role === 'USER' || admin.status !== 'ACTIVE') {
+      return reply.code(403).send({ error: 'FORBIDDEN' });
+    }
+    const meta = await resolveAdminApkMeta();
+    if (!meta) {
+      return reply.code(404).send({ error: 'ADMIN_APK_NOT_FOUND' });
+    }
+    reply.header('Content-Type', 'application/vnd.android.package-archive');
+    reply.header('Content-Disposition', `attachment; filename="${meta.filename}"`);
+    reply.header('Content-Length', String(meta.sizeBytes));
+    reply.header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    return reply.send(fs.createReadStream(meta.apkPath));
   });
 
   app.get('/api/v1/admin/audit', { preHandler: requireAdmin }, async () => store.listAdminAudits());

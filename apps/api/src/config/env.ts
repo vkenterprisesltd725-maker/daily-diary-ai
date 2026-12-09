@@ -9,6 +9,10 @@ const envSchema = z.object({
   JWT_ACCESS_SECRET: z.string().min(16).default('dev-only-jwt-secret-change-in-oci-prod'),
   OTP_HMAC_PEPPER: z.string().min(16).default('dev-only-otp-pepper-change-in-oci-prod'),
   ADMIN_BOOTSTRAP_KEY: z.string().min(12).default('dev-admin-key-change-me'),
+  ADMIN_APK_PATH: z.string().default('/opt/daily-diary-ai/private-releases/daily-diary-admin.apk'),
+  ALLOWED_ORIGINS: z
+    .string()
+    .default('https://diary.vikalabs.in,https://vikalabs.in,https://www.vikalabs.in,https://api.vikalabs.in'),
   GOOGLE_CLIENT_ID: z.string().default('dev-google-client-id'),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().default(587),

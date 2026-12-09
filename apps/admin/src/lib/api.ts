@@ -1,4 +1,24 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000';
+export function getApiBase(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+  if (configured && configured.startsWith('https://')) {
+    return configured.replace(/\/+$/, '');
+  }
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host !== 'localhost' && host !== '127.0.0.1') {
+      return window.location.origin;
+    }
+  }
+  return configured || 'http://127.0.0.1:4000';
+}
+
+export class ApiHttpError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 export interface OverviewResponse {
   totalUsers: number;
@@ -158,9 +178,28 @@ export interface AppUpdateManifestAdmin {
   updatedAt: string;
 }
 
+export interface AdminApkInfo {
+  available: boolean;
+  filename: string;
+  versionName: string;
+  versionCode: number;
+  sizeBytes: number;
+  sha256: string;
+}
+
+export interface AdminApkTicket {
+  ticket: string;
+  downloadPath: string;
+  filename: string;
+  sizeBytes: number;
+  sha256: string;
+  expiresInSeconds: number;
+}
+
 async function req<T>(path: string, token: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await fetch(`${getApiBase()}${path}`, {
     ...init,
+    cache: 'no-store',
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -169,7 +208,7 @@ async function req<T>(path: string, token: string, init?: RequestInit): Promise<
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ message: res.statusText }));
-    throw new Error(err.message || err.error || `HTTP ${res.status}`);
+    throw new ApiHttpError(err.message || err.error || `HTTP ${res.status}`, res.status);
   }
   return res.json() as Promise<T>;
 }
@@ -219,5 +258,8 @@ export const AdminApi = {
   getAppUpdate: (token: string) => req<AppUpdateManifestAdmin>('/api/v1/admin/app-update', token),
   publishAppUpdate: (token: string, patch: Partial<Omit<AppUpdateManifestAdmin, 'updatedAt'>>) =>
     req<AppUpdateManifestAdmin>('/api/v1/admin/app-update', token, { method: 'PUT', body: JSON.stringify(patch) }),
+  getAdminApkInfo: (token: string) => req<AdminApkInfo>('/api/v1/admin/admin-apk/info', token),
+  createAdminApkTicket: (token: string) =>
+    req<AdminApkTicket>('/api/v1/admin/admin-apk/ticket', token, { method: 'POST', body: '{}' }),
   getAudits: (token: string) => req<AuditItem[]>('/api/v1/admin/audit', token)
 };
