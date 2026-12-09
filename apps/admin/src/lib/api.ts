@@ -225,6 +225,35 @@ export interface AuthAnalytics {
   otpSuccessRatePct: number;
 }
 
+export interface AdminSessionProfile {
+  sub: string;
+  email: string;
+  role: string;
+  mfa: boolean;
+  iat?: number;
+  exp?: number;
+}
+
+export function decodeAdminProfileFromJwt(token: string): AdminSessionProfile | null {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const norm = part.replace(/-/g, '+').replace(/_/g, '/');
+    const json = JSON.parse(atob(norm)) as Partial<AdminSessionProfile>;
+    if (!json.email || !json.role || !json.sub) return null;
+    return {
+      sub: json.sub,
+      email: json.email,
+      role: json.role,
+      mfa: Boolean(json.mfa),
+      iat: json.iat,
+      exp: json.exp
+    };
+  } catch {
+    return null;
+  }
+}
+
 export const AdminApi = {
   signInWithKey: (email: string, adminKey: string) =>
     req<{ adminToken: string; email: string; role: string }>('/api/v1/admin/session', '', {

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import AdminShell from '@/components/AdminShell';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -9,7 +10,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-screen antialiased selection:bg-[#3D281D] selection:text-white">{children}</body>
+      <body className="min-h-screen antialiased selection:bg-[#3D281D] selection:text-white">
+        <AdminShell>{children}</AdminShell>
+      </body>
     </html>
   );
 }
